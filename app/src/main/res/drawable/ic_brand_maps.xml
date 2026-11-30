@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Full pin base in Google Maps Green -->
+    <path
+        android:fillColor="#34A853"
+        android:pathData="M12,1.0A7.67,7.67 0,0 0,4.33 8.67c0,3.25 1.85,5.6 3.9,8.1C9.85,18.75 11.2,20.8 11.65,22.45c0.1,0.36 0.6,0.36 0.7,0c0.45,-1.65 1.8,-3.7 3.42,-5.68 2.05,-2.5 3.9,-4.85 3.9,-8.1A7.67,7.67 0,0 0,12 1.0Z" />
+    <!-- Yellow left-lower wedge -->
+    <path
+        android:fillColor="#FBBC04"
+        android:pathData="M4.36,9.34A7.67,7.67 0,0 0,6.12 13.6L12,8.67Z" />
+    <!-- Red top-left quadrant -->
+    <path
+        android:fillColor="#EA4335"
+        android:pathData="M9.13,1.56A7.67,7.67 0,0 0,4.36 9.34L12,8.67Z" />
+    <!-- Dark Blue top-center cap -->
+    <path
+        android:fillColor="#1A73E8"
+        android:pathData="M14.87,1.56A7.67,7.67 0,0 0,9.13 1.56L12,8.67Z" />
+    <!-- Blue right diagonal wing -->
+    <path
+        android:fillColor="#4285F4"
+        android:pathData="M14.87,1.56L12,8.67l-5.88,4.93c0.58,0.72 1.21,1.46 1.85,2.24L18.95,11.91A7.67,7.67 0,0 0,14.87 1.56Z" />
+    <!-- White inner pin hole -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,11.57A2.9,2.9 0,1 1,12 5.77A2.9,2.9 0,1 1,12 11.57Z" />
+</vector>

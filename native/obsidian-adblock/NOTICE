@@ -1,0 +1,22 @@
+Obsidian Native AdBlock Bridge
+Copyright (c) 2026 Obsidian Browser Contributors
+
+This component links against Brave's upstream `adblock-rust` library:
+  Repository: https://github.com/brave/adblock-rust
+  Crate Version: 0.13.5
+  Pinned Commit: 63a36712ee71be732447fd0fb3d6374f0d0003f4
+  License: Mozilla Public License Version 2.0 (MPL-2.0)
+
+Pursuant to Section 3.1 and 3.2 of the Mozilla Public License Version 2.0:
+- The Covered Software (`brave/adblock-rust` and `native/obsidian-adblock`) is licensed under the MPL-2.0.
+- Full MPL-2.0 license text is available at: https://www.mozilla.org/en-US/MPL/2.0/
+  and in the upstream repository LICENSE file.
+- Corresponding Source for `brave/adblock-rust` is available at:
+  https://github.com/brave/adblock-rust/tree/63a36712ee71be732447fd0fb3d6374f0d0003f4
+
+Additional Runtime Filter-List & Clean-Room Scriptlet Notes:
+- EasyList and EasyPrivacy filter lists are NOT bundled in the APK binary. When enabled by the user,
+  they are downloaded at runtime from https://easylist.to/ as plain-text data files under
+  "GPL-3.0-or-later OR CC-BY-SA-3.0" with attribution to "The EasyList authors (https://easylist.to/)".
+- Obsidian's bounded `ScriptletRegistry` (`no-op`, `set-constant`, `prevent-eval`) is clean-room
+  code authored by Obsidian Browser Contributors and does not bundle GPL-3.0 scriptlet sources.

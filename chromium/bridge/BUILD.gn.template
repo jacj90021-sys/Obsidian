@@ -1,0 +1,58 @@
+# OBSIDIAN — Chromium M147 Bridge Contract Reference (Architecture B: chrome_public_apk Host Integration)
+#
+# Audited against upstream Chromium 147.0.7727.137 plus Ultimatum/Aerium/Titanium build graphs:
+#   1. Option A (`dist_aar`) is REJECTED by source evidence: upstream `//build/config/android/rules.gni`
+#      `dist_aar` explicitly does NOT package `assets/` (`icudtl.dat`, `*.pak`, `v8_context_snapshot*.bin`)
+#      or multi-process `AndroidManifest.xml` declarations (`SandboxedProcessService0..N`), and
+#      `dist_android_aar` does not exist in Chromium M147.
+#   2. Architecture B (`chrome_public_apk` / `chrome_public_bundle` in //chrome/android/BUILD.gn)
+#      hosts OBSIDIAN's Compose UI + Room/DataStore/P1-P23 modules via `chrome_java` and binds
+#      `com.obsidian.chromium.ObsidianChromiumEngineFactory` (`@ServiceImpl` / `ServiceLoaderUtil`)
+#      behind OBSIDIAN's `BrowserEngineController` contract.
+#
+# STATUS: GN BUILD TEMPLATE ONLY — Unbuilt in the AI Studio container (12 GiB RAM / 0 Swap).
+
+import("//build/config/android/rules.gni")
+import("//chrome/common/features.gni")
+import("//extensions/buildflags/buildflags.gni")
+import("//third_party/jni_zero/jni_zero.gni")
+
+assert(enable_desktop_android_extensions,
+       "Obsidian Chromium Engine requires enable_desktop_android_extensions = true")
+
+# `generate_jni` target names MUST contain "jni" per //third_party/jni_zero/jni_zero.gni.
+generate_jni("obsidian_engine_jni_headers") {
+  sources = [
+    "java/src/com/obsidian/chromium/ObsidianChromiumEngineFactory.java",
+  ]
+}
+
+# Verified M147 Java dependencies linked into `//chrome/android:chrome_public_apk`
+# (Architecture B host integration — not a standalone AAR):
+android_library("obsidian_engine_java") {
+  sources = [
+    "java/src/com/obsidian/chromium/ObsidianChromiumEngineFactory.java",
+    "java/src/com/obsidian/chromium/ObsidianChromiumTabController.java",
+    "java/src/com/obsidian/chromium/ObsidianExtensionActionsHost.java",
+  ]
+  deps = [
+    "//base:base_java",
+    "//chrome/android:chrome_java",
+    "//chrome/browser/profiles/android:java",
+    "//chrome/browser/ui/android/extensions:java",
+    "//chrome/browser/ui/android/toolbar:java",
+    "//chrome/browser/ui/browser_window/public/android:java",
+    "//components/embedder_support/android:content_view_java",
+    "//components/thinwebview:factory_java",
+    "//content/public/android:content_full_java",
+    "//third_party/androidx:androidx_annotation_annotation_java",
+    "//third_party/jni_zero:jni_zero_java",
+  ]
+}
+
+# Target integrated into `//chrome/android:chrome_public_apk` (`chrome_public_manifest_package`):
+#   chrome_public_apk deps += [ "//obsidian/bridge:obsidian_engine_java" ]
+#   generate_jni_registration("obsidian_engine_jni_registration") {
+#     java_targets = [ "//chrome/android:chrome_public_apk" ]
+#     manual_jni_registration = false
+#   }

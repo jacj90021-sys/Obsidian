@@ -1,0 +1,16 @@
+# OBSIDIAN Chromium Patch Specification Series (BSD-3-Clause Clean-Room Only)
+#
+# STRICT LICENSE GATE:
+#   - Permitted: Upstream Chromium BSD-3-Clause code & OBSIDIAN original BSD-3-Clause patches,
+#     plus individually audited BSD-3-Clause patches (never bulk imports).
+#   - Prohibited: Any code, script, or patch from GPL-2.0-only (Vanadium/Titanium) or GPL-3.0 (Aerium) repositories.
+#
+# NOTE: These three `.patch` files are clean-room `BSD-3-Clause` unified diffs verified via
+# `git apply --check` against pinned upstream `chromium/src` tag `147.0.7727.137`.
+# They have NOT been compiled into an Android binary inside AI Studio because full upstream
+# Chromium compilation is infeasible in this container (12 GiB RAM / 0 Swap / ephemeral storage).
+# See `README.md` for comparison against Ultimatum, Aerium, and Titanium plus M147 status.
+
+0001-phone-extension-toolbar-and-webui-viewport.patch
+0002-cws-desktop-ua-and-devtools-context-menu.patch
+0003-android-extension-runtime-stability.patch

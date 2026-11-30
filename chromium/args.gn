@@ -1,0 +1,39 @@
+# OBSIDIAN — Reference GN Arguments for Chromium M147 Desktop Android Extensions (ARM64)
+# Audited against upstream Chromium 147.0.7727.137 (BSD-3-Clause):
+# - build/config/chrome_build.gni: `is_desktop_android = true`
+# - extensions/buildflags/buildflags.gni: `enable_desktop_android_extensions = is_desktop_android` (experimental/non-stable)
+# - build/config/android/config.gni: `default_min_sdk_version` defaults to 29 (`min_supported_sdk_version = 23`)
+# - NOTE: UNVERIFIED by full Chromium compilation (infeasible inside AI Studio container).
+
+target_os = "android"
+target_cpu = "arm64"
+
+# Reconcile upstream Android browser default_min_sdk_version (29) with OBSIDIAN minSdk (24).
+# Full chrome_public_apk runtime compatibility at API 24 is unverified without a full build.
+default_min_sdk_version = 24
+
+is_debug = false
+is_official_build = false
+is_component_build = false
+dcheck_always_on = false
+
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+
+# Upstream Chromium Desktop Android Extensions (experimental; Issue 356905053).
+# Setting `is_desktop_android = true` enables desktop-android defaults and `enable_desktop_android_extensions`.
+# (`enable_platform_apps` defaults to `enable_extensions` = false on Android;
+#  `enable_guest_view` defaults to `!is_ios && !is_castos` = true, though Android popups use WebContents directly.)
+is_desktop_android = true
+enable_desktop_android_extensions = true
+
+# Licensing & Brand Isolation
+ffmpeg_branding = "Chromium"
+proprietary_codecs = false
+use_official_google_api_keys = false
+android_channel = "stable"
+android_default_version_name = "147.0.7727.137"
+
+use_thin_lto = false
+treat_warnings_as_errors = false

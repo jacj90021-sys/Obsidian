@@ -1,0 +1,72 @@
+From: Obsidian Browser Contributors <obsidian@local>
+Subject: [PATCH 0002] Provide desktop User-Agent for Chrome Web Store and enable touch DevTools
+License: BSD-3-Clause
+Upstream-Base: chromium 147.0.7727.137
+
+Maps the Android User-Agent to desktop `X11; Linux x86_64` on requests whose host
+matches `DomainIs("chromewebstore.google.com")` inside `net/url_request/url_request_http_job.cc`
+without adding cross-layer `net/DEPS` includes, and removes the hardware keyboard
+and precision pointer gate from `ChromeContextMenuPopulator.shouldShowDeveloperMenu()`.
+
+---
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ChromeContextMenuPopulator.java b/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ChromeContextMenuPopulator.java
+index e122d1d..be23e12 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ChromeContextMenuPopulator.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/contextmenu/ChromeContextMenuPopulator.java
+@@ -94,7 +94,6 @@ import org.chromium.content_public.browser.BrowserStartupController;
+ import org.chromium.content_public.browser.WebContents;
+ import org.chromium.content_public.common.ContentUrlConstants;
+ import org.chromium.ui.base.DeviceFormFactor;
+-import org.chromium.ui.base.DeviceInput;
+ import org.chromium.ui.base.WindowAndroid;
+ import org.chromium.ui.listmenu.ListItemType;
+ import org.chromium.ui.listmenu.ListMenuItemProperties;
+@@ -450,9 +449,7 @@ public class ChromeContextMenuPopulator implements ContextMenuPopulator {
+     @VisibleForTesting
+     boolean shouldShowDeveloperMenu() {
+         return DevToolsWindowAndroid.isDevToolsAllowedFor(
+-                        getProfile(), mItemDelegate.getWebContents())
+-                && DeviceInput.supportsAlphabeticKeyboard()
+-                && DeviceInput.supportsPrecisionPointer();
++                getProfile(), mItemDelegate.getWebContents());
+     }
+ 
+     @VisibleForTesting
+diff --git a/net/url_request/url_request_http_job.cc b/net/url_request/url_request_http_job.cc
+index 20b453d..481ad55 100644
+--- a/net/url_request/url_request_http_job.cc
++++ b/net/url_request/url_request_http_job.cc
+@@ -544,10 +544,30 @@ void URLRequestHttpJob::OnGotFirstPartySetMetadata(
+                                           referer_value);
+   }
+ 
+-  request_info_.extra_headers.SetHeaderIfMissing(
+-      HttpRequestHeaders::kUserAgent,
++  std::string user_agent =
+       http_user_agent_settings_ ? http_user_agent_settings_->GetUserAgent()
+-                                : std::string());
++                                : std::string();
++#if BUILDFLAG(IS_ANDROID)
++  if (request_info_.url.DomainIs("chromewebstore.google.com") &&
++      !user_agent.empty()) {
++    size_t open_paren = user_agent.find('(');
++    size_t close_paren =
++        open_paren != std::string::npos ? user_agent.find(')', open_paren)
++                                        : std::string::npos;
++    size_t android_pos =
++        open_paren != std::string::npos ? user_agent.find("Android", open_paren)
++                                        : std::string::npos;
++    if (open_paren != std::string::npos && close_paren != std::string::npos &&
++        android_pos != std::string::npos && android_pos < close_paren) {
++      user_agent.replace(open_paren + 1, close_paren - open_paren - 1,
++                         "X11; Linux x86_64");
++      base::ReplaceSubstringsAfterOffset(&user_agent, 0, " Mobile Safari/",
++                                         " Safari/");
++    }
++  }
++#endif
++  request_info_.extra_headers.SetHeaderIfMissing(
++      HttpRequestHeaders::kUserAgent, user_agent);
+ 
+   AddExtraHeaders();
+ 

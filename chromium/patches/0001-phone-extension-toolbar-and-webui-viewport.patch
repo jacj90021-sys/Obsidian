@@ -1,0 +1,96 @@
+From: Obsidian Browser Contributors <obsidian@local>
+Subject: [PATCH 0001] Enable phone extension toolbar stub and responsive chrome://extensions viewport
+License: BSD-3-Clause
+Upstream-Base: chromium 147.0.7727.137
+
+Removes the unsafe `(ToolbarTablet)` cast in `ToolbarManager.java` so
+`ExtensionToolbarCoordinator.maybeCreate` accepts any `ToolbarLayout` (`ViewGroup`)
+including `ToolbarPhone`, adds `extension_toolbar_container_stub` to
+`toolbar_phone.xml`, and adds mobile viewport/narrow-width rules for
+`chrome://extensions`.
+
+---
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/toolbar/ToolbarManager.java b/chrome/android/java/src/org/chromium/chrome/browser/toolbar/ToolbarManager.java
+index 9280b8e..980b620 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/toolbar/ToolbarManager.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/toolbar/ToolbarManager.java
+@@ -2362,7 +2362,7 @@ public class ToolbarManager
+                                 mActivityTabProvider.asObservable(),
+                                 mTabCreatorManager.getTabCreator(false),
+                                 getBrowsingModeThemeColorProvider(),
+-                                (ToolbarTablet) mToolbarLayout,
++                                mToolbarLayout,
+                                 contextMenuPopulatorFactory,
+                                 selectionDropdownMenuDelegate);
+                 if (mExtensionToolbarCoordinator != null) {
+diff --git a/chrome/browser/resources/extensions/extensions.html b/chrome/browser/resources/extensions/extensions.html
+index 58f5679..e3f78d4 100644
+--- a/chrome/browser/resources/extensions/extensions.html
++++ b/chrome/browser/resources/extensions/extensions.html
+@@ -3,6 +3,7 @@
+     class="loading $i18n{loadTimeClasses}">
+ <head>
+   <meta charset="utf8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
+   <meta name="color-scheme" content="light dark">
+   <title>$i18n{title}</title>
+   <base href="chrome://extensions">
+diff --git a/chrome/browser/resources/extensions/item_list.css b/chrome/browser/resources/extensions/item_list.css
+index c7c0e32..9740752 100644
+--- a/chrome/browser/resources/extensions/item_list.css
++++ b/chrome/browser/resources/extensions/item_list.css
+@@ -23,6 +23,18 @@
+   padding: 24px 60px 64px;
+ }
+ 
++@media (max-width: 599px) {
++  .items-container,
++  #content-wrapper {
++    --extensions-card-width: min(400px, calc(100vw - 24px));
++  }
++
++  #content-wrapper {
++    min-width: 0;
++    padding: 16px 12px 48px;
++  }
++}
++
+ #content-wrapper:has(extensions-review-panel),
+ #content-wrapper:has(extensions-mv2-deprecation-panel) {
+   padding-top: 14px;
+diff --git a/chrome/browser/resources/extensions/shared_vars.css b/chrome/browser/resources/extensions/shared_vars.css
+index 2c4ab40..1d660bc 100644
+--- a/chrome/browser/resources/extensions/shared_vars.css
++++ b/chrome/browser/resources/extensions/shared_vars.css
+@@ -23,6 +23,13 @@ html {
+   --panel-icon-color: var(--google-grey-700);
+ }
+ 
++@media (max-width: 599px) {
++  html {
++    --cr-toolbar-field-width: 100%;
++    --sidebar-width: 240px;
++  }
++}
++
+ @media (prefers-color-scheme: dark) {
+   html {
+     --panel-icon-color: var(--google-grey-500);
+diff --git a/chrome/browser/ui/android/toolbar/java/res/layout/toolbar_phone.xml b/chrome/browser/ui/android/toolbar/java/res/layout/toolbar_phone.xml
+index 38d6620..208313c 100644
+--- a/chrome/browser/ui/android/toolbar/java/res/layout/toolbar_phone.xml
++++ b/chrome/browser/ui/android/toolbar/java/res/layout/toolbar_phone.xml
+@@ -65,6 +65,13 @@ found in the LICENSE file.
+             android:layout_height="wrap_content"
+             android:visibility="gone"/>
+ 
++        <ViewStub
++            android:id="@+id/extension_toolbar_container_stub"
++            android:inflatedId="@+id/extension_toolbar_container"
++            android:layout_width="wrap_content"
++            android:layout_height="?attr/toolbarButtonHeight"
++            android:layout_marginVertical="?attr/toolbarButtonMarginVertical"/>
++
+         <org.chromium.chrome.browser.toolbar.top.ToggleTabStackButton
+             android:id="@+id/tab_switcher_button"
+             style="@style/ToolbarHoverableButton"

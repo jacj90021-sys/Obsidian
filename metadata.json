@@ -1,0 +1,6 @@
+{
+  "name": "Obsidian",
+  "description": "A fast, dark-themed native Android web browser powered by Jetpack Compose and System WebView with tabs, bookmarks, history, downloads, and private burn controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

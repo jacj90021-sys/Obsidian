@@ -1,0 +1,25 @@
+[package]
+name = "obsidian-adblock"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "Minimal Android JNI wrapper around Brave's upstream adblock-rust engine for Obsidian Browser"
+
+[lib]
+name = "obsidian_adblock"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Pinned to upstream brave/adblock-rust v0.13.5 (commit 63a36712ee71be732447fd0fb3d6374f0d0003f4).
+# `single-thread` is intentionally excluded (`default-features = false`) so `Engine` implements
+# `Send + Sync` across concurrent Android JVM/WebView background threads.
+# `css-validation` validates cosmetic CSS selectors at filter parse time via `cssparser`/`selectors`
+# and translates supported ABP operators while excluding malformed or extended-only selectors.
+adblock = { git = "https://github.com/brave/adblock-rust.git", rev = "63a36712ee71be732447fd0fb3d6374f0d0003f4", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling", "css-validation"] }
+jni = "0.21"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "symbols"

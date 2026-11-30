@@ -1,0 +1,43 @@
+From: Obsidian Browser Contributors <obsidian@local>
+Subject: [PATCH 0003] Guard null TabListInterface in chrome.tabs.query and route DIR_EXTERNAL_EXTENSIONS to Android user data
+License: BSD-3-Clause
+Upstream-Base: chromium 147.0.7727.137
+
+Prevents a null pointer dereference in `TabsQueryFunction::Run` when a
+`BrowserWindowInterface` on Android reports a null `TabListInterface`, and points
+`chrome::DIR_EXTERNAL_EXTENSIONS` on `BUILDFLAG(IS_ANDROID)` to writable
+`chrome::DIR_USER_DATA` rather than read-only `base::DIR_MODULE`.
+
+---
+diff --git a/chrome/browser/extensions/api/tabs/tabs_api.cc b/chrome/browser/extensions/api/tabs/tabs_api.cc
+index ffceac4..46a9cc9 100644
+--- a/chrome/browser/extensions/api/tabs/tabs_api.cc
++++ b/chrome/browser/extensions/api/tabs/tabs_api.cc
+@@ -1693,6 +1693,9 @@ base::ListValue TabsQueryFunction::BuildTabList(
+     }
+ 
+     TabListInterface* tab_list = TabListInterface::From(browser);
++    if (!tab_list) {
++      continue;
++    }
+     for (int i = 0; i < tab_list->GetTabCount(); ++i) {
+       if (tab_index > -1 && i != tab_index) {
+         continue;
+diff --git a/chrome/common/chrome_paths.cc b/chrome/common/chrome_paths.cc
+index eae95c5..fe9e84d 100644
+--- a/chrome/common/chrome_paths.cc
++++ b/chrome/common/chrome_paths.cc
+@@ -436,6 +436,13 @@ bool PathProvider(int key, base::FilePath* result) {
+       cur = cur.Append(FILE_PATH_LITERAL("Google"))
+                 .Append(FILE_PATH_LITERAL("Chrome"))
+                 .Append(FILE_PATH_LITERAL("External Extensions"));
++#elif BUILDFLAG(IS_ANDROID)
++      if (!base::PathService::Get(chrome::DIR_USER_DATA, &cur)) {
++        return false;
++      }
++
++      cur = cur.Append(FILE_PATH_LITERAL("external_extensions"));
++      create_dir = true;
+ #else
+       if (!base::PathService::Get(base::DIR_MODULE, &cur)) {
+         return false;

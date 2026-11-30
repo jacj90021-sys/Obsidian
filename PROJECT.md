@@ -1,0 +1,28 @@
+# PROJECT.md — Product Goals & Requirements
+
+## Overview
+**Obsidian** (`com.aistudio.obsidianbrowser.kxmpzq`) is a real, functional native Android web browser built with Kotlin, Jetpack Compose, and Android System WebView (Blink).
+
+## Product Goals
+- Deliver a fast, privacy-focused, dark-mode-first Android browsing experience.
+- Provide full web browsing capability including multi-tab state preservation, downloads, bookmarks, browsing history, find-in-page, desktop site toggle, voice search, and one-tap data burning.
+- Maintain a clean, distraction-free homepage anchored to `#191B28` with quick navigation to Bookmarks, History, and brand shortcuts.
+
+## Implemented Features
+- **Address & Search Bar:** Smart URL vs. search query resolution across selectable search engines (Google, DuckDuckGo, Bing, Brave), HTTPS security indicator, reload/stop control, and system voice search launcher.
+- **Homepage:** Solid `#191B28` dark surface, horizontal strip (Bookmarks, History, circular Add shortcut button), and 4-column shortcut grid (Google, YouTube, Wikipedia, GitHub, Amazon, Reddit, Maps, Add) with custom shortcut creation and removal.
+- **Tab Management & Private Tabs:** Multi-tab browsing with persistent live `WebView` instances per tab, Room-backed tab restoration across app restarts, tab switcher screen, new tab & ephemeral Private Tab creation (excluded from Room `saved_tabs` and `history`, isolated via a shared session-scoped WebKit `MULTI_PROFILE` (`obsidian_private_s_<id>`) across concurrent private tabs, fail-closed disablement with explanation dialog when `MULTI_PROFILE` is unsupported, forced 3P cookies off, final-tab & Burn complete profile cleanup, and startup orphaned profile sweeping), and close-all-tabs.
+- **Bookmarks & History:** Room-persisted bookmarks and chronological history with one-tap navigation, page bookmark toggling, deletion, and full history clearing.
+- **Downloads:** Integration with Android `DownloadManager` via WebView `DownloadListener`, tracking active/completed/failed normal downloads in Room while isolating private downloads (profile-scoped cookie reads, `"Private download"` description, `setVisibleInDownloadsUi(false)`, strictly transient in-memory metadata wiped on session end, and zero Room `downloads` persistence).
+- **Privacy, AdBlock, Network & Anti-Fingerprinting Protection:** Brave `adblock-rust` 0.13.5 native filtering + EasyList/EasyPrivacy auto-updates, `$removeparam` selective subresource transport, `$popup`/`$popunder`/`$document`/`$csp` document-start enforcement, WebSocket `$websocket` & mixed-content blocking, 3-mode WebRTC IP/media protection (`RESTRICT_LOCAL_IP`, `DISABLED`, `ALLOW`), OS Private DNS monitoring & pre-resolution `TrackerDomainGuard`, `CookieHardeningPolicy`, P21 Anti-Fingerprinting protection (`Standard`/`Strict`/`Custom` profiles, 5 independent surface toggles across Canvas, WebGL/2, AudioContext, Font measurement, Navigator/Client Hints/MediaDevices/Screen, per-site `Global`/`Strict`/`Off` overrides, and per-origin & per-private-tab SHA-256 seed isolation), HTTPS-First / `HTTPS_ONLY` upgrades, Safe Browsing, unconditional `MIXED_CONTENT_NEVER_ALLOW`, per-site protection & 3P cookie toggles, and one-tap flame Burn cleanup.
+- **Data Clearing & Automatic Deletion (P26):** Centralized `DataClearingCoordinator` and `AutomaticDataClearingManager` supporting DuckDuckGo-style Settings → Data Clearing (`Automatically Delete Data`, `Delete Tabs and Data` Fire preset, and `Delete Specific Data` modal sheet with explicit confirmation before deleting downloaded files), `Automatically Delete Data` settings (`Tabs` & `Cookies and Site Data` toggles plus `App exit only` / `5m` / `15m` / `30m` / `60m` inactivity triggers via `DataClearingWorker` & `ActivityLifecycleCallbacks`), WebView `CookieManager` + `WebStorageCompat` + `app_webview` storage deletion, Room tabs/history/download-records cleanup, in-flight navigation/write gating, and partial-failure status reporting.
+- **Page Tools & Settings:** Find-in-page match navigation, desktop/mobile user-agent toggle, native fullscreen media support, share page intent, file upload chooser (`OpenDocument` / `OpenMultipleDocuments`), and DataStore-backed settings (search engine, algorithmic dark web pages via AndroidX WebKit, JavaScript, pop-up blocking, default desktop mode, AdBlock/Filter Lists, Connection Security, Network & Privacy controls, Anti-Fingerprinting profiles, and Data Clearing / Automatic Deletion).
+
+## Privacy Parity & WebView Scope (P22 Audit & P23 Implementation)
+- **Audit Scope:** `P22_PRIVACY_PARITY_AUDIT.md`, `P22_FEATURE_MATRIX.md`, and `P22_ARCHITECTURE_GAPS.md` benchmark Obsidian (P1–P21) across 25 privacy categories (`82` sub-capabilities) against Brave Android Shields and Firefox for Android (Fenix/GeckoView).
+- **P23 Private Browsing Hardening:** Implemented Brave-style session-scoped private WebKit profile isolation (`PrivateSessionCoordinator`), fail-closed unsupported UI gating, private download cookie/Room leak elimination, final-tab & Burn cleanup, startup orphan profile cleanup, and honest UI disclosures.
+- **WebView Platform Boundary:** Built atop Android System WebView + AndroidX WebKit (`1.18.0`); native Blink third-party storage/network-state partitioning (`NATIVE`), while `11` engine-internal capabilities (`BLOCKED`) plus per-profile `ServiceWorkerControllerCompat` routing require a custom Chromium/GeckoView fork. Actionable WebView-level parity gaps cataloged in P22 remain scoped for P24+.
+
+## Supported Android Scope
+- `minSdk = 24`, `targetSdk = 36`, `compileSdk = 36.1`
+- Portrait-first responsive Compose layout with edge-to-edge system bar insets and adaptive grid support.
