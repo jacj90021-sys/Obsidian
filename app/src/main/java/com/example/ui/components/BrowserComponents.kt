@@ -367,7 +367,7 @@ fun ShortcutTile(
   val tileColor =
     if (isBrandLight) BrowserColors.ShortcutTileLight else BrowserColors.ShortcutTileDark
   val borderColor =
-    if (isBrandLight) BrowserColors.ShortcutTileLight else BrowserColors.BorderSubtle
+    if (isBrandLight) BrowserColors.ShortcutTileBrandBorder else BrowserColors.BorderSubtle
 
   Column(
     modifier =
@@ -503,51 +503,56 @@ fun BrowserTopHeader(
   onActionClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    color = BrowserColors.SurfacePrimary,
-    border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
-  ) {
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .statusBarsPadding()
-          .height(BrowserDimensions.TopHeaderHeight)
-          .padding(horizontal = BrowserDimensions.Space8),
-      verticalAlignment = Alignment.CenterVertically,
+  Column(modifier = modifier.fillMaxWidth()) {
+    Surface(
+      modifier = Modifier.fillMaxWidth(),
+      color = BrowserColors.BackgroundPrimary,
     ) {
-      IconButton(
-        onClick = onBackClick,
-        modifier = Modifier.minimumInteractiveComponentSize().testTag("header_back_button"),
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .statusBarsPadding()
+            .height(BrowserDimensions.TopHeaderHeight)
+            .padding(horizontal = BrowserDimensions.Space8),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Icon(
-          imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-          contentDescription = stringResource(R.string.cd_back),
-          tint = BrowserColors.IconActive,
-        )
-      }
-      Spacer(modifier = Modifier.width(BrowserDimensions.Space4))
-      Text(
-        text = title,
-        style = BrowserTypography.ScreenTitle,
-        color = BrowserColors.TextPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
-      )
-      if (actionIcon != null && onActionClick != null) {
         IconButton(
-          onClick = onActionClick,
-          modifier = Modifier.minimumInteractiveComponentSize().testTag("header_action_button"),
+          onClick = onBackClick,
+          modifier = Modifier.minimumInteractiveComponentSize().testTag("header_back_button"),
         ) {
           Icon(
-            imageVector = actionIcon,
-            contentDescription = actionContentDescription,
+            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = stringResource(R.string.cd_back),
             tint = BrowserColors.IconActive,
           )
         }
+        Spacer(modifier = Modifier.width(BrowserDimensions.Space4))
+        Text(
+          text = title,
+          style = BrowserTypography.ScreenTitle,
+          color = BrowserColors.TextPrimary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f).testTag("header_title"),
+        )
+        if (actionIcon != null && onActionClick != null) {
+          IconButton(
+            onClick = onActionClick,
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("header_action_button"),
+          ) {
+            Icon(
+              imageVector = actionIcon,
+              contentDescription = actionContentDescription,
+              tint = BrowserColors.IconActive,
+            )
+          }
+        }
       }
     }
+    androidx.compose.material3.HorizontalDivider(
+      color = BrowserColors.BorderSubtle.copy(alpha = 0.65f),
+      thickness = 0.8.dp,
+    )
   }
 }
 
@@ -669,9 +674,12 @@ fun FindInPageBar(
 fun AddShortcutDialog(
   onDismiss: () -> Unit,
   onConfirm: (title: String, url: String) -> Unit,
+  dialogTitle: String = stringResource(R.string.add_shortcut_title),
+  initialTitle: String = "",
+  initialUrl: String = "",
 ) {
-  var title by remember { mutableStateOf("") }
-  var url by remember { mutableStateOf("") }
+  var title by remember(initialTitle) { mutableStateOf(initialTitle) }
+  var url by remember(initialUrl) { mutableStateOf(initialUrl) }
   val fieldColors =
     OutlinedTextFieldDefaults.colors(
       focusedBorderColor = BrowserColors.AccentPrimary,
@@ -689,7 +697,7 @@ fun AddShortcutDialog(
     shape = RoundedCornerShape(BrowserDimensions.DialogRadius),
     title = {
       Text(
-        text = stringResource(R.string.add_shortcut_title),
+        text = dialogTitle,
         style = BrowserTypography.ScreenTitle,
         color = BrowserColors.TextPrimary,
       )

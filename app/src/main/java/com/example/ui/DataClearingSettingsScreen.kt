@@ -1,8 +1,5 @@
 package com.example.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,13 +9,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoDelete
@@ -58,12 +57,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
@@ -73,6 +70,8 @@ import com.example.data.DataClearTrigger
 import com.example.data.DataClearWhenOption
 import com.example.ui.components.BrowserTopHeader
 import com.example.ui.components.BurnConfirmDialog
+import com.example.ui.components.SettingsGroupDivider
+import com.example.ui.components.SettingsSectionHeader
 import com.example.ui.theme.BrowserColors
 import com.example.ui.theme.BrowserDimensions
 import com.example.ui.theme.BrowserTypography
@@ -116,232 +115,236 @@ fun DataClearingSettingsScreen(
       )
     },
   ) { innerPadding ->
-    LazyColumn(
-      modifier =
-        Modifier.fillMaxSize()
-          .padding(innerPadding)
-          .testTag("data_clearing_settings_list"),
-      contentPadding = PaddingValues(BrowserDimensions.ScreenHorizontalPadding),
-      verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space16),
+    Box(
+      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      contentAlignment = Alignment.TopCenter,
     ) {
-      item(key = "hero") {
-        Column(
-          modifier =
-            Modifier.fillMaxWidth()
-              .padding(vertical = BrowserDimensions.Space12),
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          Box(
+      LazyColumn(
+        modifier =
+          Modifier.widthIn(max = 640.dp)
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .testTag("data_clearing_settings_list"),
+        contentPadding = PaddingValues(bottom = BrowserDimensions.Space24),
+      ) {
+        item(key = "intro") {
+          Text(
+            text = stringResource(R.string.data_clearing_description),
+            style = BrowserTypography.Secondary,
+            color = BrowserColors.TextSecondary,
             modifier =
-              Modifier.size(64.dp)
-                .clip(CircleShape)
-                .background(BrowserColors.FlameContainer),
-            contentAlignment = Alignment.Center,
+              Modifier.fillMaxWidth()
+                .padding(
+                  horizontal = BrowserDimensions.ScreenHorizontalPadding,
+                  vertical = BrowserDimensions.Space12,
+                ),
+          )
+        }
+
+        if (dataClearing.isClearing) {
+          item(key = "progress") {
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = BrowserColors.SurfacePrimary,
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(
+                    horizontal = BrowserDimensions.ScreenHorizontalPadding,
+                    vertical = BrowserDimensions.Space8,
+                  )
+                  .testTag("data_clearing_progress_banner"),
+            ) {
+              Column(
+                modifier = Modifier.fillMaxWidth().padding(BrowserDimensions.Space16),
+                verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
+              ) {
+                Text(
+                  text = stringResource(R.string.data_clearing_in_progress),
+                  style = BrowserTypography.Body,
+                  color = BrowserColors.TextPrimary,
+                )
+                LinearProgressIndicator(
+                  modifier = Modifier.fillMaxWidth(),
+                  color = BrowserColors.AccentPrimary,
+                  trackColor = BrowserColors.SurfaceElevated,
+                )
+              }
+            }
+          }
+        }
+
+        item(key = "section_actions") {
+          SettingsGroupDivider()
+          SettingsSectionHeader(title = stringResource(R.string.data_clearing_title))
+        }
+
+        item(key = "auto_row") {
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clickable(enabled = !dataClearing.isClearing) {
+                  onNavigateToAutomaticDataClearing()
+                }
+                .padding(
+                  horizontal = BrowserDimensions.ScreenHorizontalPadding,
+                  vertical = BrowserDimensions.Space12,
+                )
+                .testTag("automatic_data_clearing_row"),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.AutoDelete,
+              contentDescription = null,
+              tint =
+                if (settings.autoClearEnabled) BrowserColors.AccentPrimary
+                else BrowserColors.IconSecondary,
+              modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = stringResource(R.string.auto_clear_section),
+                style = BrowserTypography.Body,
+                color = BrowserColors.TextPrimary,
+              )
+              Text(
+                text = autoSubtitle,
+                style = BrowserTypography.Secondary,
+                color =
+                  if (settings.autoClearEnabled) BrowserColors.AccentPrimary
+                  else BrowserColors.TextSecondary,
+                modifier = Modifier.testTag("automatic_data_clearing_status"),
+              )
+            }
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+              contentDescription = stringResource(R.string.auto_clear_section),
+              tint = BrowserColors.TextMuted,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+        }
+
+        item(key = "burn_row") {
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clickable(enabled = !dataClearing.isClearing) { showBurnDialog = true }
+                .padding(
+                  horizontal = BrowserDimensions.ScreenHorizontalPadding,
+                  vertical = BrowserDimensions.Space12,
+                )
+                .testTag("data_clearing_burn_fire_button"),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
             Icon(
               imageVector = Icons.Outlined.LocalFireDepartment,
               contentDescription = null,
               tint = BrowserColors.FlameAccent,
-              modifier = Modifier.size(34.dp),
+              modifier = Modifier.size(22.dp),
             )
-          }
-          Spacer(modifier = Modifier.height(BrowserDimensions.Space12))
-          Text(
-            text = stringResource(R.string.data_clearing_title),
-            style = BrowserTypography.ScreenTitle,
-            color = BrowserColors.TextPrimary,
-            textAlign = TextAlign.Center,
-          )
-          Spacer(modifier = Modifier.height(BrowserDimensions.Space4))
-          Text(
-            text = stringResource(R.string.data_clearing_description),
-            style = BrowserTypography.Secondary,
-            color = BrowserColors.TextSecondary,
-            textAlign = TextAlign.Center,
-          )
-        }
-      }
-
-      if (dataClearing.isClearing) {
-        item(key = "progress") {
-          Surface(
-            shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-            color = BrowserColors.SurfacePrimary,
-            border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.AccentPrimary),
-            modifier = Modifier.fillMaxWidth().testTag("data_clearing_progress_banner"),
-          ) {
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(BrowserDimensions.Space16),
-              verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
-            ) {
+            Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
+            Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = stringResource(R.string.data_clearing_in_progress),
+                text = stringResource(R.string.data_clearing_burn_fire),
+                style = BrowserTypography.Body,
+                color = BrowserColors.FlameAccent,
+              )
+              Text(
+                text = stringResource(R.string.data_clearing_burn_fire_desc),
+                style = BrowserTypography.Secondary,
+                color = BrowserColors.TextSecondary,
+              )
+            }
+          }
+        }
+
+        item(key = "specific_row") {
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clickable(enabled = !dataClearing.isClearing) { showSpecificSheet = true }
+                .padding(
+                  horizontal = BrowserDimensions.ScreenHorizontalPadding,
+                  vertical = BrowserDimensions.Space12,
+                )
+                .testTag("data_clearing_specific_row"),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Tune,
+              contentDescription = null,
+              tint = BrowserColors.IconSecondary,
+              modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = stringResource(R.string.data_clearing_specific_title),
                 style = BrowserTypography.Body,
                 color = BrowserColors.TextPrimary,
               )
-              LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth(),
-                color = BrowserColors.AccentPrimary,
-                trackColor = BrowserColors.SurfaceElevated,
+              Text(
+                text = stringResource(R.string.data_clearing_specific_desc),
+                style = BrowserTypography.Secondary,
+                color = BrowserColors.TextSecondary,
               )
             }
-          }
-        }
-      }
-
-      item(key = "primary_actions") {
-        Surface(
-          shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-          color = BrowserColors.SurfacePrimary,
-          border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
-        ) {
-          Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .minimumInteractiveComponentSize()
-                  .clickable(enabled = !dataClearing.isClearing) {
-                    onNavigateToAutomaticDataClearing()
-                  }
-                  .padding(horizontal = BrowserDimensions.Space16, vertical = BrowserDimensions.Space12)
-                  .testTag("automatic_data_clearing_row"),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.AutoDelete,
-                contentDescription = null,
-                tint =
-                  if (settings.autoClearEnabled) BrowserColors.AccentPrimary
-                  else BrowserColors.TextSecondary,
-                modifier = Modifier.size(22.dp),
-              )
-              Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = stringResource(R.string.auto_clear_section),
-                  style = BrowserTypography.Body,
-                  color = BrowserColors.TextPrimary,
-                )
-                Text(
-                  text = autoSubtitle,
-                  style = BrowserTypography.Secondary,
-                  color =
-                    if (settings.autoClearEnabled) BrowserColors.AccentPrimary
-                    else BrowserColors.TextSecondary,
-                  modifier = Modifier.testTag("automatic_data_clearing_status"),
-                )
-              }
-              Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.auto_clear_section),
-                tint = BrowserColors.TextSecondary,
-              )
-            }
-
-            HorizontalDivider(color = BrowserColors.BorderSubtle)
-
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .minimumInteractiveComponentSize()
-                  .clickable(enabled = !dataClearing.isClearing) { showBurnDialog = true }
-                  .padding(horizontal = BrowserDimensions.Space16, vertical = BrowserDimensions.Space12)
-                  .testTag("data_clearing_burn_fire_button"),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.LocalFireDepartment,
-                contentDescription = null,
-                tint = BrowserColors.FlameAccent,
-                modifier = Modifier.size(22.dp),
-              )
-              Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = stringResource(R.string.data_clearing_burn_fire),
-                  style = BrowserTypography.Body,
-                  color = BrowserColors.FlameAccent,
-                )
-                Text(
-                  text = stringResource(R.string.data_clearing_burn_fire_desc),
-                  style = BrowserTypography.Secondary,
-                  color = BrowserColors.TextSecondary,
-                )
-              }
-            }
-
-            HorizontalDivider(color = BrowserColors.BorderSubtle)
-
-            Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .minimumInteractiveComponentSize()
-                  .clickable(enabled = !dataClearing.isClearing) { showSpecificSheet = true }
-                  .padding(horizontal = BrowserDimensions.Space16, vertical = BrowserDimensions.Space12)
-                  .testTag("data_clearing_specific_row"),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.Tune,
-                contentDescription = null,
-                tint = BrowserColors.TextSecondary,
-                modifier = Modifier.size(22.dp),
-              )
-              Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = stringResource(R.string.data_clearing_specific_title),
-                  style = BrowserTypography.Body,
-                  color = BrowserColors.TextPrimary,
-                )
-                Text(
-                  text = stringResource(R.string.data_clearing_specific_desc),
-                  style = BrowserTypography.Secondary,
-                  color = BrowserColors.TextSecondary,
-                )
-              }
-              Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.data_clearing_specific_title),
-                tint = BrowserColors.TextSecondary,
-              )
-            }
-          }
-        }
-      }
-
-      dataClearing.lastResult?.let { result ->
-        item(key = "last_result") {
-          val bannerColor =
-            when (result.status) {
-              DataClearOverallStatus.SUCCESS -> BrowserColors.SecureGreen
-              DataClearOverallStatus.PARTIAL_FAILURE -> BrowserColors.FlameAccent
-              DataClearOverallStatus.FAILED -> BrowserColors.DangerRed
-            }
-          Surface(
-            shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-            color = BrowserColors.SurfacePrimary,
-            border = BorderStroke(BrowserDimensions.BorderWidth, bannerColor),
-            modifier = Modifier.fillMaxWidth().testTag("data_clearing_last_result_banner"),
-          ) {
-            Text(
-              text = result.formatUserMessage(),
-              style = BrowserTypography.Secondary,
-              color = bannerColor,
-              modifier = Modifier.padding(BrowserDimensions.Space12),
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+              contentDescription = stringResource(R.string.data_clearing_specific_title),
+              tint = BrowserColors.TextMuted,
+              modifier = Modifier.size(20.dp),
             )
           }
         }
-      }
 
-      item(key = "preserved_note") {
-        Text(
-          text = stringResource(R.string.data_clearing_preserved_note),
-          style = BrowserTypography.ShortcutLabel,
-          color = BrowserColors.TextMuted,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth().padding(horizontal = BrowserDimensions.Space8),
-        )
+        dataClearing.lastResult?.let { result ->
+          item(key = "last_result") {
+            val bannerColor =
+              when (result.status) {
+                DataClearOverallStatus.SUCCESS -> BrowserColors.SecureGreen
+                DataClearOverallStatus.PARTIAL_FAILURE -> BrowserColors.FlameAccent
+                DataClearOverallStatus.FAILED -> BrowserColors.DangerRed
+              }
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = bannerColor.copy(alpha = 0.08f),
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(
+                    horizontal = BrowserDimensions.ScreenHorizontalPadding,
+                    vertical = BrowserDimensions.Space8,
+                  )
+                  .testTag("data_clearing_last_result_banner"),
+            ) {
+              Text(
+                text = result.formatUserMessage(),
+                style = BrowserTypography.Secondary,
+                color = bannerColor,
+                modifier = Modifier.padding(BrowserDimensions.Space12),
+              )
+            }
+          }
+        }
+
+        item(key = "preserved_note") {
+          SettingsGroupDivider()
+          Text(
+            text = stringResource(R.string.data_clearing_preserved_note),
+            style = BrowserTypography.Secondary,
+            color = BrowserColors.TextMuted,
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(
+                  horizontal = BrowserDimensions.ScreenHorizontalPadding,
+                  vertical = BrowserDimensions.Space12,
+                ),
+          )
+        }
       }
     }
   }
@@ -392,7 +395,7 @@ fun DataClearingSettingsScreen(
           )
         }
 
-        HorizontalDivider(color = BrowserColors.BorderSubtle)
+        HorizontalDivider(color = BrowserColors.BorderSubtle.copy(alpha = 0.6f))
 
         LazyColumn(
           modifier = Modifier.fillMaxWidth().weight(1f, fill = false).testTag("specific_data_list"),
@@ -445,7 +448,7 @@ fun DataClearingSettingsScreen(
                   contentDescription = null,
                   tint =
                     if (category == DataClearCategory.DOWNLOADED_FILES) BrowserColors.DangerRed
-                    else BrowserColors.TextSecondary,
+                    else BrowserColors.IconSecondary,
                   modifier = Modifier.size(20.dp),
                 )
               }

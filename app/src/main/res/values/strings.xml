@@ -50,14 +50,14 @@
     <string name="search_engine">Search engine</string>
     <string name="browsing_controls">Browsing controls</string>
     <string name="privacy_data">Privacy &amp; data</string>
-    <string name="setting_dark_pages">Dark web pages</string>
-    <string name="setting_dark_pages_desc">Apply algorithmic dark theme to web content</string>
+    <string name="setting_dark_pages">Dark theme</string>
+    <string name="setting_dark_pages_desc">Dark UI and web pages</string>
     <string name="setting_javascript">JavaScript</string>
     <string name="setting_javascript_desc">Allow websites to run interactive scripts</string>
     <string name="setting_block_popups">Block pop-ups</string>
     <string name="setting_block_popups_desc">Prevent scripts from opening pop-up windows</string>
     <string name="setting_desktop_default">Desktop mode by default</string>
-    <string name="setting_desktop_default_desc">Request desktop layouts for newly opened tabs</string>
+    <string name="setting_desktop_default_desc">Use desktop layout on new tabs</string>
 
     <string name="cd_clear_address">Clear address</string>
     <string name="cd_reload_page">Reload page</string>
@@ -286,4 +286,110 @@
     <string name="burn_dialog_active_downloads_warning">Warning: active downloads are currently in progress.</string>
     <string name="burn_dialog_downloaded_files_warning">Includes downloaded files — tracked files on device storage will be permanently deleted.</string>
     <string name="burn_dialog_nothing_selected">No Fire categories are currently selected. Choose categories in Data Clearing settings.</string>
+
+    <string name="edit_shortcut_title">Edit shortcut</string>
+    <string name="edit_shortcut">Edit</string>
+    <string name="shortcut_move_earlier">Move earlier</string>
+    <string name="shortcut_move_later">Move later</string>
+    <string name="cd_shortcut_page">Shortcut page %1$d of %2$d</string>
+
+    <string name="settings_section_general">General</string>
+    <string name="settings_section_appearance_navigation">Appearance &amp; Navigation</string>
+    <string name="settings_section_start_page">Start Page</string>
+    <string name="settings_section_accessibility_reading">Accessibility &amp; Reading</string>
+    <string name="settings_section_privacy_security">Privacy &amp; Security</string>
+    <string name="settings_section_ad_tracker_blocking">Ad &amp; Tracker Blocking</string>
+    <string name="settings_section_data_clearing">Data Clearing</string>
+    <string name="settings_section_permissions_site_settings">Permissions &amp; Site Settings</string>
+    <string name="settings_section_passwords_downloads_storage">Passwords, Downloads &amp; Storage</string>
+    <string name="settings_section_advanced">Advanced</string>
+    <string name="settings_section_sync_backup">Sync &amp; Backup</string>
+    <string name="settings_section_about">About OBSIDIAN</string>
+
+    <string name="settings_category_general_desc">Default browser and search engine</string>
+    <string name="settings_category_appearance_navigation_desc">Dark theme and default desktop view</string>
+    <string name="settings_category_start_page_desc">Homepage shortcuts and quick access strip</string>
+    <string name="settings_category_accessibility_reading_desc">Text scaling and reading support</string>
+    <string name="settings_category_privacy_security_desc">HTTPS-Only, Safe Browsing, WebRTC, and anti-fingerprinting</string>
+    <string name="settings_category_ad_tracker_blocking_desc">AdBlock, filter lists, WebSocket, and tracker gate</string>
+    <string name="settings_category_data_clearing_desc">Automatic deletion, Fire options, and burn data</string>
+    <string name="settings_category_permissions_site_settings_desc">JavaScript and pop-up blocking</string>
+    <string name="settings_category_passwords_downloads_storage_desc">In-app downloads and system Downloads folder</string>
+    <string name="settings_category_advanced_desc">System Private DNS (DoT) status</string>
+    <string name="settings_category_sync_backup_desc">Local device storage status</string>
+    <string name="settings_category_about_desc">App version, browser engine, and notices</string>
+
+    <string name="setting_start_page_shortcuts_title">Homepage shortcuts</string>
+    <string name="setting_start_page_shortcuts_desc">Add, edit, reorder, or remove shortcuts directly on the home screen (12 shortcuts per page across automatic pages).</string>
+    <string name="setting_start_page_nav_strip_title">Quick access strip</string>
+    <string name="setting_start_page_nav_strip_desc">Bookmarks, History, and Add shortcut actions remain pinned above the shortcut grid.</string>
+    <string name="setting_accessibility_text_title">System text scaling</string>
+    <string name="setting_accessibility_text_desc">Follows your Android device font size and display scaling settings.</string>
+    <string name="setting_accessibility_reading_title">Reading &amp; zoom options</string>
+    <string name="setting_accessibility_reading_desc">Custom text scaling, force zoom, and reader mode are not available in this version.</string>
+    <string name="setting_sync_local_only_title">Local device storage only</string>
+    <string name="setting_sync_local_only_desc">Cloud sync and backup are not available in this version. Bookmarks, shortcuts, and settings remain stored locally on this device.</string>
+
+    <string name="setting_default_browser">Default browser</string>
+    <string name="setting_default_browser_obsidian">Obsidian is your default browser</string>
+    <string name="setting_default_browser_not_set">Tap to set Obsidian as your default browser</string>
+    <string name="setting_default_browser_other">Currently %1$s · Tap to change</string>
+    <string name="default_browser_settings_unavailable">Default browser settings are unavailable on this device.</string>
+
+    <string name="setting_search_engine_desc">Choose your default address bar search provider</string>
+    <string name="search_engine_dialog_title">Search engine</string>
+
+    <string name="setting_adblock_title">AdBlock &amp; site protection</string>
+    <string name="setting_filter_lists_desc_paused">Protection paused · %1$d of %2$d lists enabled</string>
+    <string name="setting_filter_lists_desc_active">%1$d of %2$d lists enabled · %3$s</string>
+    <string name="setting_webrtc_desc_short_restrict">Restrict local &amp; mDNS IPs</string>
+    <string name="setting_webrtc_desc_short_disabled">Disabled completely</string>
+    <string name="setting_webrtc_desc_short_allow">Allow standard WebRTC</string>
+
+    <string name="setting_auto_clear_title">Automatic data clearing</string>
+    <string name="setting_auto_clear_desc">Clear tabs or site data on app exit or inactivity</string>
+    <string name="setting_burn_data_desc">Clear selected tabs, cookies, site storage, and cache</string>
+
+    <string name="setting_manage_downloads">Manage downloads</string>
+    <string name="setting_manage_downloads_desc">View files tracked in Obsidian (%1$d)</string>
+    <string name="setting_manage_downloads_empty">View downloaded files and history</string>
+    <string name="setting_system_downloads">Open system Downloads</string>
+    <string name="setting_system_downloads_desc">Open Android\'s system Downloads folder</string>
+
+    <string name="setting_about_version">App version</string>
+    <string name="setting_about_version_value">Obsidian %1$s (%2$d)</string>
+    <string name="setting_about_engine">Browser engine</string>
+    <string name="setting_about_engine_version">Android System WebView · %1$s</string>
+    <string name="setting_about_engine_default">Android System WebView</string>
+    <string name="setting_about_licenses">Open-source notices</string>
+    <string name="setting_about_licenses_desc">Brave adblock-rust, EasyList &amp; EasyPrivacy, and AndroidX</string>
+    <string name="setting_about_licenses_body">Obsidian incorporates open-source components:\n\n• Brave adblock-rust (0.13.5) — Mozilla Public License 2.0 (MPL-2.0)\n• EasyList &amp; EasyPrivacy filter lists — The EasyList authors (https://easylist.to/), GPL-3.0-or-later OR CC-BY-SA-3.0\n• AndroidX, Jetpack Compose &amp; Coil — Apache License 2.0</string>
+    <string name="close">Close</string>
+
+    <string name="menu_new_tab">New tab</string>
+    <string name="menu_incognito_tab">New Incognito tab</string>
+    <string name="menu_move_tab_to_group">Move tab to group</string>
+    <string name="menu_delete_browsing_data">Delete browsing data</string>
+    <string name="menu_site_controls">Site controls</string>
+    <string name="menu_recent_tabs">Recent tabs</string>
+    <string name="menu_zoom">Zoom</string>
+    <string name="menu_translate">Translate</string>
+    <string name="menu_reading_mode">Reading mode</string>
+    <string name="menu_install_shortcut">Install shortcut</string>
+    <string name="menu_help_feedback">Help &amp; feedback</string>
+    <string name="action_reload">Reload</string>
+    <string name="coming_soon">Coming soon</string>
+
+    <string name="extensions">Extensions</string>
+    <string name="extensions_store_pill">+ Store</string>
+    <string name="extensions_add_placeholder">+ Add</string>
+    <string name="page_tools">Page Tools</string>
+    <string name="tool_find">Find</string>
+    <string name="tool_translate">Translate</string>
+    <string name="tool_add_home">Add Home</string>
+    <string name="tool_new_tab">New Tab</string>
+    <string name="tool_desktop_site">Desktop Site</string>
+    <string name="tool_auto_play">Auto-Play</string>
+    <string name="tool_zoom">Zoom</string>
+    <string name="tool_inspect">Inspect</string>
 </resources>

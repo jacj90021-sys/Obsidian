@@ -61,10 +61,12 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -108,6 +110,7 @@ data class BrowserUiState(
   val tabs: List<BrowserTabState> = listOf(BrowserTabState()),
   val activeTabIndex: Int = 0,
   val shortcuts: List<ShortcutEntity> = emptyList(),
+  val hasLoadedShortcuts: Boolean = false,
   val bookmarks: List<BookmarkEntity> = emptyList(),
   val history: List<HistoryEntity> = emptyList(),
   val downloads: List<DownloadEntity> = emptyList(),
@@ -251,6 +254,8 @@ class BrowserViewModel(
   @Volatile private var tabsMutatedBeforeRestore = false
   private val clearEpoch = AtomicLong(0L)
   @Volatile private var fallbackCoordinator: DataClearingCoordinator? = null
+  private var homeShortcutPageSaveJob: Job? = null
+  @Volatile private var pendingShortcutPage: Int? = null
 
   private var onFileChooserRequested: ((Array<String>?, Boolean) -> Unit)? = null
 
@@ -317,13 +322,24 @@ class BrowserViewModel(
         _uiState.value.tabs.forEach { tab ->
           engineController.syncTabHttpsMode(tab.id, settings.httpsUpgradeMode)
         }
+        val effectiveHomePage =
+          if (homeShortcutPageSaveJob?.isActive == true) {
+            pendingShortcutPage ?: settings.homeShortcutPage
+          } else {
+            pendingShortcutPage = null
+            settings.homeShortcutPage
+          }
+        val effectiveSettings =
+          if (settings.homeShortcutPage == effectiveHomePage) settings
+          else settings.copy(homeShortcutPage = effectiveHomePage)
         _uiState.update { state ->
           state.copy(
             shortcuts = shortcuts,
+            hasLoadedShortcuts = true,
             bookmarks = bookmarks,
             history = history,
             downloads = downloads,
-            settings = settings,
+            settings = effectiveSettings,
             isSafeBrowsingSupported = engineController.isSafeBrowsingFeatureSupported,
             isMultiProfileSupported = engineController.isMultiProfileIsolationSupported,
             engineCapabilities = engineController.capabilities,
@@ -911,13 +927,74 @@ class BrowserViewModel(
     if (title.isBlank() || normalized.isBlank()) return
     viewModelScope.launch {
       repository.addShortcut(title, normalized)
+      val count = repository.shortcuts.first().size
+      val targetPage = ShortcutPagination.pageIndexForShortcutIndex((count - 1).coerceAtLeast(0))
+      setHomeShortcutPageInternal(targetPage)
       showStatus("Shortcut added")
     }
+  }
+
+  fun editShortcut(id: Long, title: String, url: String) {
+    val normalized = UrlUtils.normalizeShortcutUrl(url)
+    if (title.isBlank() || normalized.isBlank()) return
+    viewModelScope.launch {
+      if (repository.updateShortcut(id, title, normalized)) {
+        showStatus("Shortcut updated")
+      }
+    }
+  }
+
+  fun moveShortcut(id: Long, delta: Int) {
+    viewModelScope.launch {
+      val newIndex = repository.moveShortcut(id, delta) ?: return@launch
+      val targetPage = ShortcutPagination.pageIndexForShortcutIndex(newIndex)
+      if (_uiState.value.settings.homeShortcutPage != targetPage) {
+        setHomeShortcutPageInternal(targetPage)
+      }
+    }
+  }
+
+  fun reorderShortcut(fromIndex: Int, toIndex: Int) {
+    viewModelScope.launch {
+      if (repository.reorderShortcut(fromIndex, toIndex)) {
+        val targetPage = ShortcutPagination.pageIndexForShortcutIndex(toIndex)
+        if (_uiState.value.settings.homeShortcutPage != targetPage) {
+          setHomeShortcutPageInternal(targetPage)
+        }
+      }
+    }
+  }
+
+  fun setHomeShortcutPage(page: Int) {
+    val safePage = page.coerceAtLeast(0)
+    if (_uiState.value.settings.homeShortcutPage == safePage) return
+    setHomeShortcutPageInternal(safePage)
+  }
+
+  private fun setHomeShortcutPageInternal(safePage: Int) {
+    pendingShortcutPage = safePage
+    _uiState.update { state ->
+      if (state.settings.homeShortcutPage == safePage) state
+      else state.copy(settings = state.settings.copy(homeShortcutPage = safePage))
+    }
+    homeShortcutPageSaveJob?.cancel()
+    homeShortcutPageSaveJob =
+      viewModelScope.launch {
+        repository.setHomeShortcutPage(safePage)
+        if (pendingShortcutPage == safePage) {
+          pendingShortcutPage = null
+        }
+      }
   }
 
   fun deleteShortcut(id: Long) {
     viewModelScope.launch {
       repository.deleteShortcut(id)
+      val remainingCount = repository.shortcuts.first().size
+      val maxPage = (ShortcutPagination.pageCountForShortcuts(remainingCount) - 1).coerceAtLeast(0)
+      if (_uiState.value.settings.homeShortcutPage > maxPage) {
+        setHomeShortcutPageInternal(maxPage)
+      }
       showStatus("Shortcut removed")
     }
   }

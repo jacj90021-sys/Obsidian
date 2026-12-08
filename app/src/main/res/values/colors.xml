@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="obsidian_bg">#FF191B28</color>
-    <color name="obsidian_surface">#FF212434</color>
+    <color name="obsidian_bg">#FFFFFFFF</color>
+    <color name="obsidian_surface">#FFF5F7FB</color>
 </resources>

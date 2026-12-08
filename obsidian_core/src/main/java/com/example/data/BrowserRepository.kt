@@ -45,6 +45,43 @@ class BrowserRepository(
     dao.deleteShortcutById(id)
   }
 
+  suspend fun updateShortcut(id: Long, title: String, url: String): Boolean {
+    val cleanTitle = title.trim()
+    val cleanUrl = url.trim()
+    if (cleanTitle.isBlank() || cleanUrl.isBlank()) return false
+    val existing = dao.observeShortcuts().first().firstOrNull { it.id == id } ?: return false
+    dao.insertShortcut(existing.copy(title = cleanTitle, url = cleanUrl))
+    return true
+  }
+
+  suspend fun moveShortcut(id: Long, delta: Int): Int? {
+    if (delta == 0) return null
+    val current = dao.observeShortcuts().first().toMutableList()
+    val fromIndex = current.indexOfFirst { it.id == id }
+    if (fromIndex < 0) return null
+    val toIndex = (fromIndex + delta).coerceIn(0, current.lastIndex)
+    if (fromIndex == toIndex) return null
+    val item = current.removeAt(fromIndex)
+    current.add(toIndex, item)
+    val reindexed = current.mapIndexed { index, shortcut -> shortcut.copy(sortOrder = index) }
+    dao.insertShortcuts(reindexed)
+    return toIndex
+  }
+
+  suspend fun reorderShortcut(fromIndex: Int, toIndex: Int): Boolean {
+    val current = dao.observeShortcuts().first().toMutableList()
+    if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) {
+      return false
+    }
+    val item = current.removeAt(fromIndex)
+    current.add(toIndex, item)
+    val reindexed = current.mapIndexed { index, shortcut -> shortcut.copy(sortOrder = index) }
+    dao.insertShortcuts(reindexed)
+    return true
+  }
+
+  suspend fun setHomeShortcutPage(page: Int) = preferences.setHomeShortcutPage(page)
+
   suspend fun toggleBookmark(title: String, url: String): Boolean {
     val existing = dao.findBookmarkByUrl(url)
     return if (existing != null) {

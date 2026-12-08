@@ -3,7 +3,7 @@
 ## Project Identity
 - **Project:** Obsidian — Native Android Browser
 - **Language:** Kotlin exclusively
-- **UI Framework:** Jetpack Compose with Material 3 custom dark design system
+- **UI Framework:** Jetpack Compose with Material 3 light-first (`#FFFFFF` default) and `#191B28` dark custom design system
 - **Browser Engine:** Android System WebView (Blink) + AndroidX WebKit
 
 ## Core Architectural & Code Rules
@@ -15,8 +15,8 @@
 6. Ensure minimum `48.dp` touch targets and proper `WindowInsets` (`statusBarsPadding`, `navigationBarsPadding`) for edge-to-edge rendering.
 
 ## Visual & Homepage Governance
-- Preserve the dark `#191B28` visual language across all screens.
-- Keep the homepage clean on solid `#191B28` without wallpaper.
+- Default to clean white (`#FFFFFF`) across the homepage and all screens, switching to the `#191B28` dark visual palette when the user enables **Dark theme** in Settings.
+- Keep the homepage clean on solid `BrowserColors.BackgroundPrimary` without wallpaper.
 - Never display `"Speed Dial"` or `"New Tab"` labels on the homepage.
 - Preserve the homepage element inventory:
   - Top address/search bar with search and microphone icons, flame burn control, and overflow menu.

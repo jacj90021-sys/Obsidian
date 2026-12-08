@@ -235,8 +235,11 @@ class P12SecurityUiRobolectricTest {
           SettingsScreen(viewModel = vm, onNavigateBack = {})
         }
       }
+      composeRule.waitForIdle()
+      composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_category_privacy_security"))
+      composeRule.onNodeWithTag("settings_category_privacy_security").performClick()
       waitForUiCondition {
-        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("setting_mixed_content_row"))
+        composeRule.onNodeWithTag("settings_category_list").performScrollToNode(hasTestTag("setting_mixed_content_row"))
         true
       }
       composeRule.onNodeWithTag("setting_https_only_switch").assertIsOff()

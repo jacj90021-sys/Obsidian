@@ -1169,8 +1169,11 @@ class P21AntiFingerprintingTest {
         }
       }
 
-      // 1. Scroll SettingsScreen to Anti-fingerprinting section & switch Standard -> Strict -> Custom
-      composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("antifp_level_custom"))
+      // 1. Open Privacy & Security category -> scroll to Anti-fingerprinting section & switch Standard -> Strict -> Custom
+      composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_category_privacy_security"))
+      composeRule.onNodeWithTag("settings_category_privacy_security").performClick()
+      composeRule.waitForIdle()
+      composeRule.onNodeWithTag("settings_category_list").performScrollToNode(hasTestTag("antifp_level_custom"))
       composeRule.onNodeWithTag("antifp_level_standard").assertIsDisplayed()
       composeRule.onNodeWithTag("antifp_level_strict").performClick()
       waitForUiCondition {
@@ -1183,7 +1186,7 @@ class P21AntiFingerprintingTest {
       }
 
       // Scroll to Custom toggles and turn Canvas OFF
-      composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("antifp_switch_navigator"))
+      composeRule.onNodeWithTag("settings_category_list").performScrollToNode(hasTestTag("antifp_switch_navigator"))
       composeRule.onNodeWithTag("antifp_switch_canvas").assertIsOn()
       composeRule.onNodeWithTag("antifp_switch_canvas").performClick()
       waitForUiCondition {
@@ -1202,9 +1205,9 @@ class P21AntiFingerprintingTest {
       waitForUiCondition { viewModel.uiState.value.currentSiteHost == "canvas-site.example" }
       composeRule.waitForIdle()
 
-      composeRule.onNodeWithTag("bottom_menu_button").performClick()
+      composeRule.onNodeWithTag("overflow_menu_button").performClick()
       composeRule.waitForIdle()
-      composeRule.onNodeWithTag("sheet_site_protection_row").assertIsDisplayed().performClick()
+      composeRule.onNodeWithTag("menu_site_protection").performScrollTo().assertIsDisplayed().performClick()
       composeRule.waitForIdle()
       composeRule.onNodeWithTag("site_fp_status_text").performScrollTo().assertTextContains("4 of 5", substring = true)
 

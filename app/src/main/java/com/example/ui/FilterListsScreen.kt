@@ -25,7 +25,6 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
@@ -51,6 +50,8 @@ import com.example.data.FilterListEntity
 import com.example.engine.adblock.DefaultFilterLists
 import com.example.ui.components.BrowserTopHeader
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.SettingsGroupDivider
+import com.example.ui.components.SettingsSectionHeader
 import com.example.ui.theme.BrowserColors
 import com.example.ui.theme.BrowserDimensions
 import com.example.ui.theme.BrowserTypography
@@ -91,24 +92,28 @@ fun FilterListsScreen(
             .fillMaxSize()
             .navigationBarsPadding()
             .testTag("filter_lists_list"),
-        contentPadding = PaddingValues(BrowserDimensions.ScreenHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space16),
+        contentPadding = PaddingValues(bottom = BrowserDimensions.Space24),
       ) {
-        item {
-          FilterListsStatusCard(
+        item(key = "status_summary") {
+          FilterListsStatusSection(
             adBlock = adBlock,
             canRefresh = canRefresh,
             onRefreshClick = { viewModel.refreshFilterLists(force = true) },
           )
         }
 
+        item(key = "divider_lists") { SettingsGroupDivider() }
+        item(key = "section_lists") {
+          SettingsSectionHeader(title = stringResource(R.string.adblock_filter_lists_title))
+        }
+
         if (adBlock.filterLists.isEmpty()) {
-          item {
-            Surface(
-              modifier = Modifier.fillMaxWidth().testTag("filter_lists_empty_state"),
-              shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-              color = BrowserColors.SurfacePrimary,
-              border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
+          item(key = "empty") {
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(horizontal = BrowserDimensions.ScreenHorizontalPadding)
+                  .testTag("filter_lists_empty_state"),
             ) {
               EmptyStateView(
                 icon = Icons.Outlined.FilterList,
@@ -122,10 +127,11 @@ fun FilterListsScreen(
             items = adBlock.filterLists,
             key = { it.id },
           ) { item ->
-            FilterListCard(
+            FilterListItemSection(
               item = item,
               onToggleEnabled = { enabled -> viewModel.setFilterListEnabled(item.id, enabled) },
             )
+            SettingsGroupDivider()
           }
         }
       }
@@ -134,16 +140,21 @@ fun FilterListsScreen(
 }
 
 @Composable
-private fun FilterListsStatusCard(
+private fun FilterListsStatusSection(
   adBlock: AdBlockUiState,
   canRefresh: Boolean,
   onRefreshClick: () -> Unit,
 ) {
   Surface(
-    modifier = Modifier.fillMaxWidth().testTag("filter_lists_status_card"),
-    shape = RoundedCornerShape(BrowserDimensions.CardRadius),
+    modifier =
+      Modifier.fillMaxWidth()
+        .padding(
+          horizontal = BrowserDimensions.ScreenHorizontalPadding,
+          vertical = BrowserDimensions.Space12,
+        )
+        .testTag("filter_lists_status_card"),
+    shape = RoundedCornerShape(12.dp),
     color = BrowserColors.SurfacePrimary,
-    border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(BrowserDimensions.Space16),
@@ -156,7 +167,7 @@ private fun FilterListsStatusCard(
       ) {
         Text(
           text = "Update status",
-          style = BrowserTypography.SectionTitle,
+          style = BrowserTypography.Body,
           color = BrowserColors.TextPrimary,
         )
         Text(
@@ -239,127 +250,124 @@ private fun FilterListsStatusCard(
 }
 
 @Composable
-private fun FilterListCard(
+private fun FilterListItemSection(
   item: FilterListEntity,
   onToggleEnabled: (Boolean) -> Unit,
 ) {
   val (statusLabel, statusColor) = resolveListStatusDisplay(item)
 
-  Surface(
-    modifier = Modifier.fillMaxWidth().testTag("filter_list_card_${item.id}"),
-    shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-    color = BrowserColors.SurfacePrimary,
-    border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
+  Column(
+    modifier =
+      Modifier.fillMaxWidth()
+        .padding(
+          horizontal = BrowserDimensions.ScreenHorizontalPadding,
+          vertical = BrowserDimensions.Space12,
+        )
+        .testTag("filter_list_card_${item.id}"),
+    verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
   ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(BrowserDimensions.Space16),
-      verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space12),
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
-          ) {
-            Text(
-              text = item.displayName,
-              style = BrowserTypography.SectionTitle,
-              color = BrowserColors.TextPrimary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            StatusBadge(
-              text = statusLabel,
-              color = statusColor,
-              modifier = Modifier.testTag("filter_list_status_${item.id}"),
-            )
-          }
-          Spacer(modifier = Modifier.height(4.dp))
-          Text(
-            text = DefaultFilterLists.descriptionForId(item.id),
-            style = BrowserTypography.Secondary,
-            color = BrowserColors.TextSecondary,
-          )
-        }
-        Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-        Switch(
-          checked = item.enabled,
-          onCheckedChange = onToggleEnabled,
-          modifier =
-            Modifier.minimumInteractiveComponentSize()
-              .semantics { stateDescription = statusLabel }
-              .testTag("filter_list_switch_${item.id}"),
-          colors =
-            SwitchDefaults.colors(
-              checkedThumbColor = BrowserColors.BackgroundPrimary,
-              checkedTrackColor = BrowserColors.AccentPrimary,
-              uncheckedThumbColor = BrowserColors.TextSecondary,
-              uncheckedTrackColor = BrowserColors.SurfaceElevated,
-              uncheckedBorderColor = BrowserColors.BorderSubtle,
-            ),
-        )
-      }
-
-      HorizontalDivider(color = BrowserColors.BorderSubtle)
-
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        MetadataRow(
-          label = "Rules",
-          value = if (item.ruleCount > 0) formatCount(item.ruleCount) else "Not downloaded",
-        )
-        MetadataRow(
-          label = "Size",
-          value = if (item.sizeBytes > 0L) formatByteSize(item.sizeBytes) else "—",
-        )
-        MetadataRow(
-          label = "Last updated",
-          value = formatSyncTimestamp(item.lastUpdatedAt),
-        )
-        if (item.lastAttemptAt != null) {
-          MetadataRow(
-            label = "Last checked",
-            value = formatSyncTimestamp(item.lastAttemptAt),
-          )
-        }
-      }
-
-      val lastError = item.lastError
-      if (!lastError.isNullOrBlank()) {
-        Surface(
-          modifier = Modifier.fillMaxWidth().testTag("filter_list_error_${item.id}"),
-          shape = RoundedCornerShape(12.dp),
-          color = BrowserColors.FlameContainer,
-          border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.DangerRed.copy(alpha = 0.5f)),
+      Column(modifier = Modifier.weight(1f)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(BrowserDimensions.Space12),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
-          ) {
-            Icon(
-              imageVector = Icons.Outlined.ErrorOutline,
-              contentDescription = null,
-              tint = BrowserColors.DangerRed,
-              modifier = Modifier.size(18.dp),
-            )
-            Text(
-              text = lastError,
-              style = BrowserTypography.Secondary,
-              color = BrowserColors.TextPrimary,
-            )
-          }
+          Text(
+            text = item.displayName,
+            style = BrowserTypography.Body,
+            color = BrowserColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          StatusBadge(
+            text = statusLabel,
+            color = statusColor,
+            modifier = Modifier.testTag("filter_list_status_${item.id}"),
+          )
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = DefaultFilterLists.descriptionForId(item.id),
+          style = BrowserTypography.Secondary,
+          color = BrowserColors.TextSecondary,
+        )
       }
-
-      Text(
-        text = "${item.attribution} · ${item.license}",
-        style = BrowserTypography.ShortcutLabel,
-        color = BrowserColors.TextMuted,
+      Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
+      Switch(
+        checked = item.enabled,
+        onCheckedChange = onToggleEnabled,
+        modifier =
+          Modifier.minimumInteractiveComponentSize()
+            .semantics { stateDescription = statusLabel }
+            .testTag("filter_list_switch_${item.id}"),
+        colors =
+          SwitchDefaults.colors(
+            checkedThumbColor = BrowserColors.BackgroundPrimary,
+            checkedTrackColor = BrowserColors.AccentPrimary,
+            uncheckedThumbColor = BrowserColors.TextSecondary,
+            uncheckedTrackColor = BrowserColors.SurfaceElevated,
+            uncheckedBorderColor = BrowserColors.BorderSubtle,
+          ),
       )
     }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      MetadataRow(
+        label = "Rules",
+        value = if (item.ruleCount > 0) formatCount(item.ruleCount) else "Not downloaded",
+      )
+      MetadataRow(
+        label = "Size",
+        value = if (item.sizeBytes > 0L) formatByteSize(item.sizeBytes) else "—",
+      )
+      MetadataRow(
+        label = "Last updated",
+        value = formatSyncTimestamp(item.lastUpdatedAt),
+      )
+      if (item.lastAttemptAt != null) {
+        MetadataRow(
+          label = "Last checked",
+          value = formatSyncTimestamp(item.lastAttemptAt),
+        )
+      }
+    }
+
+    val lastError = item.lastError
+    if (!lastError.isNullOrBlank()) {
+      Surface(
+        modifier = Modifier.fillMaxWidth().testTag("filter_list_error_${item.id}"),
+        shape = RoundedCornerShape(10.dp),
+        color = BrowserColors.FlameContainer,
+        border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.DangerRed.copy(alpha = 0.5f)),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(BrowserDimensions.Space12),
+          verticalAlignment = Alignment.Top,
+          horizontalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.ErrorOutline,
+            contentDescription = null,
+            tint = BrowserColors.DangerRed,
+            modifier = Modifier.size(18.dp),
+          )
+          Text(
+            text = lastError,
+            style = BrowserTypography.Secondary,
+            color = BrowserColors.TextPrimary,
+          )
+        }
+      }
+    }
+
+    Text(
+      text = "${item.attribution} · ${item.license}",
+      style = BrowserTypography.ShortcutLabel,
+      color = BrowserColors.TextMuted,
+    )
   }
 }
 
@@ -383,6 +391,7 @@ private fun MetadataRow(label: String, value: String) {
   }
 }
 
+@Composable
 private fun resolveListStatusDisplay(item: FilterListEntity): Pair<String, Color> {
   if (!item.enabled) {
     return "Disabled" to BrowserColors.TextSecondary

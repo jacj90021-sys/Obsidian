@@ -1,35 +1,32 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoDelete
 import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -48,6 +45,9 @@ import com.example.R
 import com.example.data.DataClearCategory
 import com.example.data.DataClearWhenOption
 import com.example.ui.components.BrowserTopHeader
+import com.example.ui.components.SettingsGroupDivider
+import com.example.ui.components.SettingsSectionHeader
+import com.example.ui.components.SettingsToggleRow
 import com.example.ui.theme.BrowserColors
 import com.example.ui.theme.BrowserDimensions
 import com.example.ui.theme.BrowserTypography
@@ -79,199 +79,105 @@ fun AutomaticDataClearingSettingsScreen(
       )
     },
   ) { innerPadding ->
-    LazyColumn(
-      modifier =
-        Modifier.fillMaxSize()
-          .padding(innerPadding)
-          .testTag("automatic_data_clearing_list"),
-      contentPadding = PaddingValues(BrowserDimensions.ScreenHorizontalPadding),
-      verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space12),
+    Box(
+      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      contentAlignment = Alignment.TopCenter,
     ) {
-      item(key = "master") {
-        Surface(
-          shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-          color = BrowserColors.SurfacePrimary,
-          border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
-        ) {
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .clickable { viewModel.setAutoClearEnabled(!settings.autoClearEnabled) }
-                .padding(horizontal = BrowserDimensions.Space16, vertical = BrowserDimensions.Space12),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(
-              imageVector = Icons.Outlined.AutoDelete,
-              contentDescription = null,
-              tint =
-                if (settings.autoClearEnabled) BrowserColors.AccentPrimary
-                else BrowserColors.TextSecondary,
-              modifier = Modifier.size(22.dp),
-            )
-            Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-            Text(
-              text = stringResource(R.string.auto_clear_master_title),
-              style = BrowserTypography.Body,
-              color = BrowserColors.TextPrimary,
-              modifier = Modifier.weight(1f),
-            )
-            Spacer(modifier = Modifier.width(BrowserDimensions.Space8))
-            Switch(
-              checked = settings.autoClearEnabled,
-              onCheckedChange = viewModel::setAutoClearEnabled,
-              modifier = Modifier.testTag("auto_clear_master_switch"),
-              colors =
-                SwitchDefaults.colors(
-                  checkedThumbColor = BrowserColors.BackgroundPrimary,
-                  checkedTrackColor = BrowserColors.AccentPrimary,
-                  uncheckedThumbColor = BrowserColors.TextSecondary,
-                  uncheckedTrackColor = BrowserColors.SurfaceElevated,
-                  uncheckedBorderColor = BrowserColors.BorderSubtle,
-                ),
-            )
-          }
+      LazyColumn(
+        modifier =
+          Modifier.widthIn(max = 640.dp)
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .testTag("automatic_data_clearing_list"),
+        contentPadding = PaddingValues(bottom = BrowserDimensions.Space24),
+      ) {
+        item(key = "master") {
+          SettingsToggleRow(
+            icon = Icons.Outlined.AutoDelete,
+            title = stringResource(R.string.auto_clear_master_title),
+            subtitle = stringResource(R.string.auto_clear_master_desc),
+            checked = settings.autoClearEnabled,
+            onCheckedChange = viewModel::setAutoClearEnabled,
+            switchTestTag = "auto_clear_master_switch",
+          )
         }
-      }
 
-      item(key = "options") {
-        AnimatedVisibility(visible = settings.autoClearEnabled) {
-          Column(verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space12)) {
-            Surface(
-              shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-              color = BrowserColors.SurfacePrimary,
-              border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
-            ) {
-              Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .minimumInteractiveComponentSize()
-                      .clickable { viewModel.setAutoClearTabsEnabled(!tabsEnabled) }
-                      .padding(horizontal = BrowserDimensions.Space16, vertical = BrowserDimensions.Space12),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.Tab,
-                    contentDescription = null,
-                    tint = BrowserColors.TextSecondary,
-                    modifier = Modifier.size(22.dp),
+        item(key = "options") {
+          AnimatedVisibility(visible = settings.autoClearEnabled) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+              SettingsGroupDivider()
+              SettingsSectionHeader(
+                title = stringResource(R.string.auto_clear_categories_title),
+              )
+              SettingsToggleRow(
+                icon = Icons.Outlined.Tab,
+                title = stringResource(R.string.auto_clear_tabs_title),
+                subtitle = stringResource(R.string.auto_clear_tabs_desc),
+                checked = tabsEnabled,
+                onCheckedChange = viewModel::setAutoClearTabsEnabled,
+                switchTestTag = "auto_clear_switch_tabs",
+              )
+              SettingsToggleRow(
+                icon = Icons.Outlined.Cookie,
+                title = stringResource(R.string.auto_clear_data_title),
+                subtitle = stringResource(R.string.auto_clear_data_desc),
+                checked = siteDataEnabled,
+                onCheckedChange = viewModel::setAutoClearSiteDataEnabled,
+                switchTestTag = "auto_clear_switch_data",
+              )
+              SettingsGroupDivider()
+              Row(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable { showAutoWhenDialog = true }
+                    .padding(
+                      horizontal = BrowserDimensions.ScreenHorizontalPadding,
+                      vertical = BrowserDimensions.Space12,
+                    )
+                    .testTag("auto_clear_when_row"),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.Schedule,
+                  contentDescription = null,
+                  tint = BrowserColors.IconSecondary,
+                  modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = stringResource(R.string.auto_clear_when_title),
+                    style = BrowserTypography.Body,
+                    color = BrowserColors.TextPrimary,
                   )
-                  Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = stringResource(R.string.auto_clear_tabs_title),
-                      style = BrowserTypography.Body,
-                      color = BrowserColors.TextPrimary,
-                    )
-                    Text(
-                      text = stringResource(R.string.auto_clear_tabs_desc),
-                      style = BrowserTypography.Secondary,
-                      color = BrowserColors.TextSecondary,
-                    )
-                  }
-                  Spacer(modifier = Modifier.width(BrowserDimensions.Space8))
-                  Switch(
-                    checked = tabsEnabled,
-                    onCheckedChange = viewModel::setAutoClearTabsEnabled,
-                    modifier = Modifier.testTag("auto_clear_switch_tabs"),
-                    colors =
-                      SwitchDefaults.colors(
-                        checkedThumbColor = BrowserColors.BackgroundPrimary,
-                        checkedTrackColor = BrowserColors.AccentPrimary,
-                        uncheckedThumbColor = BrowserColors.TextSecondary,
-                        uncheckedTrackColor = BrowserColors.SurfaceElevated,
-                        uncheckedBorderColor = BrowserColors.BorderSubtle,
-                      ),
-                  )
-                }
-
-                HorizontalDivider(color = BrowserColors.BorderSubtle)
-
-                Row(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .minimumInteractiveComponentSize()
-                      .clickable { viewModel.setAutoClearSiteDataEnabled(!siteDataEnabled) }
-                      .padding(horizontal = BrowserDimensions.Space16, vertical = BrowserDimensions.Space12),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.Cookie,
-                    contentDescription = null,
-                    tint = BrowserColors.TextSecondary,
-                    modifier = Modifier.size(22.dp),
-                  )
-                  Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = stringResource(R.string.auto_clear_data_title),
-                      style = BrowserTypography.Body,
-                      color = BrowserColors.TextPrimary,
-                    )
-                    Text(
-                      text = stringResource(R.string.auto_clear_data_desc),
-                      style = BrowserTypography.Secondary,
-                      color = BrowserColors.TextSecondary,
-                    )
-                  }
-                  Spacer(modifier = Modifier.width(BrowserDimensions.Space8))
-                  Switch(
-                    checked = siteDataEnabled,
-                    onCheckedChange = viewModel::setAutoClearSiteDataEnabled,
-                    modifier = Modifier.testTag("auto_clear_switch_data"),
-                    colors =
-                      SwitchDefaults.colors(
-                        checkedThumbColor = BrowserColors.BackgroundPrimary,
-                        checkedTrackColor = BrowserColors.AccentPrimary,
-                        uncheckedThumbColor = BrowserColors.TextSecondary,
-                        uncheckedTrackColor = BrowserColors.SurfaceElevated,
-                        uncheckedBorderColor = BrowserColors.BorderSubtle,
-                      ),
+                  Text(
+                    text = autoClearWhenLabel(settings.autoClearWhen),
+                    style = BrowserTypography.Secondary,
+                    color = BrowserColors.AccentPrimary,
+                    modifier = Modifier.testTag("auto_clear_when_value"),
                   )
                 }
-
-                HorizontalDivider(color = BrowserColors.BorderSubtle)
-
-                Row(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .minimumInteractiveComponentSize()
-                      .clickable { showAutoWhenDialog = true }
-                      .padding(horizontal = BrowserDimensions.Space16, vertical = BrowserDimensions.Space12)
-                      .testTag("auto_clear_when_row"),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.Schedule,
-                    contentDescription = null,
-                    tint = BrowserColors.TextSecondary,
-                    modifier = Modifier.size(22.dp),
-                  )
-                  Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = stringResource(R.string.auto_clear_when_title),
-                      style = BrowserTypography.Body,
-                      color = BrowserColors.TextPrimary,
-                    )
-                    Text(
-                      text = autoClearWhenLabel(settings.autoClearWhen),
-                      style = BrowserTypography.Secondary,
-                      color = BrowserColors.AccentPrimary,
-                      modifier = Modifier.testTag("auto_clear_when_value"),
-                    )
-                  }
-                }
+                Icon(
+                  imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                  contentDescription = stringResource(R.string.auto_clear_when_title),
+                  tint = BrowserColors.TextMuted,
+                  modifier = Modifier.size(20.dp),
+                )
               }
+              SettingsGroupDivider()
+              Text(
+                text = stringResource(R.string.auto_clear_files_excluded_note),
+                style = BrowserTypography.Secondary,
+                color = BrowserColors.TextMuted,
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .padding(
+                      horizontal = BrowserDimensions.ScreenHorizontalPadding,
+                      vertical = BrowserDimensions.Space12,
+                    ),
+              )
             }
-
-            Spacer(modifier = Modifier.height(BrowserDimensions.Space4))
-            Text(
-              text = stringResource(R.string.auto_clear_files_excluded_note),
-              style = BrowserTypography.ShortcutLabel,
-              color = BrowserColors.TextMuted,
-            )
           }
         }
       }

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -347,7 +348,7 @@ class P13BMediaAndCookiesRobolectricTest {
       // Open SiteProtectionDialog
       composeRule.onNodeWithTag("overflow_menu_button").performClick()
       composeRule.waitForIdle()
-      composeRule.onNodeWithTag("menu_site_protection").performClick()
+      composeRule.onNodeWithTag("menu_site_protection").performScrollTo().performClick()
       composeRule.waitForIdle()
 
       composeRule.onNodeWithTag("third_party_cookies_switch").assertIsOff()

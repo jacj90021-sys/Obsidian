@@ -626,7 +626,9 @@ class WebViewController(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
           )
-        setBackgroundColor(0xFF191B28.toInt())
+        setBackgroundColor(
+          if (settings.darkWebContent) 0xFF191B28.toInt() else android.graphics.Color.WHITE
+        )
         isFocusable = true
         isFocusableInTouchMode = true
 
@@ -1426,12 +1428,19 @@ class WebViewController(
         webSocketProtectionEnabled = settings.webSocketProtectionEnabled,
       )
     val desktopChanged = appliedConfigs[tabId]?.desktopMode != desktopMode
+    val darkChanged = appliedConfigs[tabId]?.darkWebContent != settings.darkWebContent
     val nextFingerprintSettings = settings.toFingerprintProtectionSettings()
     if (currentFingerprintSettings != nextFingerprintSettings) {
       setFingerprintSettings(nextFingerprintSettings)
     }
     if (appliedConfigs[tabId] == desired) return
     appliedConfigs[tabId] = desired
+    if (darkChanged) {
+      webView.setBackgroundColor(
+        if (settings.darkWebContent) 0xFF191B28.toInt() else android.graphics.Color.WHITE
+      )
+      webView.invalidate()
+    }
     if (desktopChanged) {
       syncFingerprintScriptForTab(
         tabId = tabId,
@@ -1464,13 +1473,21 @@ class WebViewController(
     try {
       if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
         WebSettingsCompat.setAlgorithmicDarkeningAllowed(webSettings, settings.darkWebContent)
-      } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+      }
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
         @Suppress("DEPRECATION")
         WebSettingsCompat.setForceDark(
           webSettings,
           if (settings.darkWebContent) WebSettingsCompat.FORCE_DARK_ON
           else WebSettingsCompat.FORCE_DARK_OFF,
         )
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK_STRATEGY)) {
+          @Suppress("DEPRECATION")
+          WebSettingsCompat.setForceDarkStrategy(
+            webSettings,
+            WebSettingsCompat.DARK_STRATEGY_PREFER_WEB_THEME_OVER_USER_AGENT_DARKENING,
+          )
+        }
       }
     } catch (_: UnsupportedOperationException) {
       // Safe fallback when WebView APK boundary provider is absent (e.g. Robolectric)

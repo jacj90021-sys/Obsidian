@@ -7,56 +7,84 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.example.engine.security.EffectiveFingerprintConfig
 import com.example.engine.security.SiteFingerprintOverride
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkAdded
 import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -65,32 +93,59 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.BrowserSettings
+import com.example.engine.BrowserEngineController
+import com.example.engine.WebViewCallbacks
 import com.example.engine.adblock.ProtectionDisableReason
 import com.example.ui.components.AddShortcutDialog
 import com.example.ui.components.BrowserAddressTopBar
@@ -105,7 +160,6 @@ import com.example.ui.theme.BrowserColors
 import com.example.ui.theme.BrowserDimensions
 import com.example.ui.theme.BrowserTypography
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(
   viewModel: BrowserViewModel,
@@ -126,8 +180,24 @@ fun BrowserScreen(
   var showOverflowMenu by remember { mutableStateOf(false) }
   var showBottomMenuSheet by remember { mutableStateOf(false) }
   var showAddShortcutDialog by remember { mutableStateOf(false) }
+  var addShortcutInitialTitle by remember { mutableStateOf("") }
+  var addShortcutInitialUrl by remember { mutableStateOf("") }
   var showBurnConfirmDialog by remember { mutableStateOf(false) }
   var showSiteProtectionDialog by remember { mutableStateOf(false) }
+  val comingSoonText = stringResource(R.string.coming_soon)
+  val showComingSoonToast: () -> Unit = {
+    Toast.makeText(context, comingSoonText, Toast.LENGTH_SHORT).show()
+  }
+  val openAddShortcutForCurrentContext: () -> Unit = {
+    if (!activeTab.isHomePage && !activeTab.url.isNullOrBlank()) {
+      addShortcutInitialTitle = activeTab.title
+      addShortcutInitialUrl = activeTab.url.orEmpty()
+    } else {
+      addShortcutInitialTitle = ""
+      addShortcutInitialUrl = ""
+    }
+    showAddShortcutDialog = true
+  }
 
   val voiceSearchLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -183,7 +253,9 @@ fun BrowserScreen(
     }
   }
 
-  Box(modifier = Modifier.fillMaxSize()) {
+  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+  val screenMaxHeight = maxHeight
+  val screenMaxWidth = maxWidth
   Scaffold(
     containerColor = BrowserColors.BackgroundPrimary,
     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -218,228 +290,12 @@ fun BrowserScreen(
             },
             onReloadOrStopClick = viewModel::reloadOrStop,
             onBurnClick = { showBurnConfirmDialog = true },
-            onOverflowClick = { showOverflowMenu = true },
+            onOverflowClick = {
+              showBottomMenuSheet = false
+              showOverflowMenu = true
+            },
             isPrivate = activeTab.isPrivate,
           )
-
-          Box(modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp)) {
-            DropdownMenu(
-              expanded = showOverflowMenu,
-              onDismissRequest = { showOverflowMenu = false },
-              containerColor = BrowserColors.SurfacePrimary,
-            ) {
-              DropdownMenuItem(
-                text = { Text(stringResource(R.string.open_new_tab), color = BrowserColors.TextPrimary) },
-                leadingIcon = {
-                  Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = BrowserColors.TextSecondary)
-                },
-                onClick = {
-                  showOverflowMenu = false
-                  viewModel.openInNewTab()
-                },
-              )
-              DropdownMenuItem(
-                text = {
-                  Column {
-                    Text(
-                      text = stringResource(R.string.open_private_tab),
-                      color =
-                        if (uiState.canOpenPrivateTab) BrowserColors.TextPrimary
-                        else BrowserColors.TextMuted,
-                    )
-                    if (!uiState.canOpenPrivateTab) {
-                      Text(
-                        text = stringResource(R.string.private_browsing_unavailable_short),
-                        style = BrowserTypography.ShortcutLabel,
-                        color = BrowserColors.FlameAccent,
-                      )
-                    }
-                  }
-                },
-                leadingIcon = {
-                  Icon(
-                    Icons.Outlined.VisibilityOff,
-                    null,
-                    tint =
-                      if (uiState.canOpenPrivateTab) BrowserColors.AccentPrimary
-                      else BrowserColors.IconDisabled,
-                  )
-                },
-                enabled = uiState.canOpenPrivateTab,
-                onClick = {
-                  showOverflowMenu = false
-                  viewModel.openNewPrivateTab()
-                },
-                modifier = Modifier.testTag("menu_open_private_tab"),
-              )
-              if (!activeTab.isHomePage) {
-                DropdownMenuItem(
-                  text = {
-                    Text(
-                      stringResource(
-                        if (uiState.isCurrentPageBookmarked) R.string.remove_bookmark
-                        else R.string.bookmark_page
-                      ),
-                      color = BrowserColors.TextPrimary,
-                    )
-                  },
-                  leadingIcon = {
-                    Icon(
-                      if (uiState.isCurrentPageBookmarked) Icons.Outlined.BookmarkAdded
-                      else Icons.Outlined.BookmarkAdd,
-                      null,
-                      tint =
-                        if (uiState.isCurrentPageBookmarked) BrowserColors.AccentPrimary
-                        else BrowserColors.TextSecondary,
-                    )
-                  },
-                  onClick = {
-                    showOverflowMenu = false
-                    viewModel.toggleBookmarkCurrentPage()
-                  },
-                )
-                DropdownMenuItem(
-                  text = {
-                    Text(
-                      stringResource(
-                        if (activeTab.desktopMode) R.string.mobile_site else R.string.desktop_site
-                      ),
-                      color = BrowserColors.TextPrimary,
-                    )
-                  },
-                  leadingIcon = {
-                    Icon(
-                      Icons.Outlined.DesktopWindows,
-                      null,
-                      tint =
-                        if (activeTab.desktopMode) BrowserColors.AccentPrimary
-                        else BrowserColors.TextSecondary,
-                    )
-                  },
-                  onClick = {
-                    showOverflowMenu = false
-                    viewModel.toggleDesktopMode()
-                  },
-                )
-                DropdownMenuItem(
-                  text = { Text(stringResource(R.string.find_in_page), color = BrowserColors.TextPrimary) },
-                  leadingIcon = {
-                    Icon(Icons.Outlined.FindInPage, null, tint = BrowserColors.TextSecondary)
-                  },
-                  onClick = {
-                    showOverflowMenu = false
-                    viewModel.openFindInPage()
-                  },
-                )
-                DropdownMenuItem(
-                  text = { Text(stringResource(R.string.share), color = BrowserColors.TextPrimary) },
-                  leadingIcon = {
-                    Icon(Icons.Outlined.Share, null, tint = BrowserColors.TextSecondary)
-                  },
-                  onClick = {
-                    showOverflowMenu = false
-                    val shareUrl = activeTab.url ?: return@DropdownMenuItem
-                    val shareIntent =
-                      Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, activeTab.title)
-                        putExtra(Intent.EXTRA_TEXT, shareUrl)
-                      }
-                    context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share)))
-                  },
-                )
-              }
-              if (!activeTab.isHomePage && uiState.currentSiteHost != null) {
-                val siteStatus = uiState.currentSiteProtection
-                DropdownMenuItem(
-                  text = {
-                    Column {
-                      Text(
-                        text = stringResource(R.string.adblock_site_protection_menu),
-                        color = BrowserColors.TextPrimary,
-                      )
-                      Text(
-                        text =
-                          when {
-                            !uiState.adBlock.globalEnabled ->
-                              "${uiState.currentSiteHost} · ${stringResource(R.string.adblock_status_globally_paused)}"
-                            siteStatus.effectiveEnabled ->
-                              "${uiState.currentSiteHost} · ${stringResource(R.string.adblock_status_protected)}"
-                            else ->
-                              "${uiState.currentSiteHost} · ${stringResource(R.string.adblock_status_paused)}"
-                          },
-                        style = BrowserTypography.ShortcutLabel,
-                        color =
-                          if (siteStatus.effectiveEnabled) BrowserColors.SecureGreen
-                          else BrowserColors.FlameAccent,
-                      )
-                    }
-                  },
-                  leadingIcon = {
-                    Icon(
-                      imageVector =
-                        if (siteStatus.effectiveEnabled) Icons.Rounded.Shield
-                        else Icons.Outlined.Shield,
-                      contentDescription = null,
-                      tint =
-                        if (siteStatus.effectiveEnabled) BrowserColors.SecureGreen
-                        else BrowserColors.FlameAccent,
-                    )
-                  },
-                  onClick = {
-                    showOverflowMenu = false
-                    showSiteProtectionDialog = true
-                  },
-                  modifier = Modifier.testTag("menu_site_protection"),
-                )
-              } else {
-                DropdownMenuItem(
-                  text = {
-                    Text(
-                      stringResource(R.string.adblock_protection),
-                      color = BrowserColors.TextPrimary,
-                    )
-                  },
-                  leadingIcon = {
-                    Icon(
-                      imageVector =
-                        if (uiState.adBlock.globalEnabled) Icons.Rounded.Shield
-                        else Icons.Outlined.Shield,
-                      contentDescription = null,
-                      tint =
-                        if (uiState.adBlock.globalEnabled) BrowserColors.SecureGreen
-                        else BrowserColors.FlameAccent,
-                    )
-                  },
-                  onClick = {
-                    showOverflowMenu = false
-                    onNavigateToAdBlockSettings()
-                  },
-                  modifier = Modifier.testTag("menu_adblock_settings"),
-                )
-              }
-              DropdownMenuItem(
-                text = { Text(stringResource(R.string.downloads), color = BrowserColors.TextPrimary) },
-                leadingIcon = {
-                  Icon(Icons.Outlined.Download, null, tint = BrowserColors.TextSecondary)
-                },
-                onClick = {
-                  showOverflowMenu = false
-                  onNavigateToDownloads()
-                },
-              )
-              DropdownMenuItem(
-                text = { Text(stringResource(R.string.settings), color = BrowserColors.TextPrimary) },
-                leadingIcon = {
-                  Icon(Icons.Outlined.Settings, null, tint = BrowserColors.TextSecondary)
-                },
-                onClick = {
-                  showOverflowMenu = false
-                  onNavigateToSettings()
-                },
-              )
-            }
-          }
         }
 
         if (!activeTab.isHomePage && activeTab.isLoading && activeTab.progress in 1..99) {
@@ -482,7 +338,10 @@ fun BrowserScreen(
           viewModel.navigateHome()
         },
         onTabsClick = onNavigateToTabs,
-        onMenuClick = { showBottomMenuSheet = true },
+        onMenuClick = {
+          showOverflowMenu = false
+          showBottomMenuSheet = true
+        },
       )
     },
   ) { innerPadding ->
@@ -494,10 +353,19 @@ fun BrowserScreen(
           onOpenInNewTab =
             if (activeTab.isPrivate) viewModel::openNewPrivateTab else viewModel::openInNewTab,
           onDeleteShortcut = viewModel::deleteShortcut,
-          onAddShortcutClick = { showAddShortcutDialog = true },
+          onAddShortcutClick = {
+            addShortcutInitialTitle = ""
+            addShortcutInitialUrl = ""
+            showAddShortcutDialog = true
+          },
           onBookmarksClick = onNavigateToBookmarks,
           onHistoryClick = onNavigateToHistory,
           isPrivate = activeTab.isPrivate,
+          hasLoadedShortcuts = uiState.hasLoadedShortcuts,
+          currentPage = uiState.settings.homeShortcutPage,
+          onPageChanged = viewModel::setHomeShortcutPage,
+          onEditShortcut = viewModel::editShortcut,
+          onMoveShortcut = viewModel::moveShortcut,
         )
       } else {
         val pageErrorMessage = activeTab.errorMessage
@@ -544,225 +412,193 @@ fun BrowserScreen(
             }
           }
         } else {
-          key(activeTab.id, activeTab.webViewGeneration) {
-          AndroidView(
-            modifier = Modifier.fillMaxSize().testTag("browser_webview"),
-            factory = { ctx ->
-              val tabView =
-                viewModel.engineController.getOrCreateTabView(
-                  context = ctx,
-                  tabId = activeTab.id,
-                  settings = uiState.settings,
-                  desktopMode = activeTab.desktopMode,
-                  callbacks = viewModel,
-                  isPrivate = activeTab.isPrivate,
-                )
-              val targetUrl = activeTab.url
-              val currentWebUrl = (tabView as? WebView)?.url ?: viewModel.engineController.getCommittedUrl(activeTab.id)
-              if (!targetUrl.isNullOrBlank() && currentWebUrl.isNullOrBlank()) {
-                viewModel.engineController.loadUrl(activeTab.id, targetUrl)
-              }
-              tabView
-            },
-            update = { tabView ->
-              viewModel.engineController.applySettings(
-                tabId = activeTab.id,
-                tabView = tabView,
-                settings = uiState.settings,
-                desktopMode = activeTab.desktopMode,
-              )
-            },
+          BrowserWebViewPane(
+            tabId = activeTab.id,
+            targetUrl = activeTab.url,
+            webViewGeneration = activeTab.webViewGeneration,
+            desktopMode = activeTab.desktopMode,
+            isPrivate = activeTab.isPrivate,
+            settings = uiState.settings,
+            engineController = viewModel.engineController,
+            callbacks = viewModel,
           )
-          }
         }
       }
     }
   }
 
-  if (showBottomMenuSheet) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-      onDismissRequest = { showBottomMenuSheet = false },
-      sheetState = sheetState,
-      containerColor = BrowserColors.SurfacePrimary,
-      shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-    ) {
-      Column(
-        modifier =
-          Modifier.fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .navigationBarsPadding()
-            .padding(horizontal = BrowserDimensions.ScreenHorizontalPadding)
-            .padding(bottom = BrowserDimensions.Space20),
-        verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space4),
-      ) {
-        if (!activeTab.isHomePage) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = BrowserDimensions.Space8),
-            horizontalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
-          ) {
-            QuickSheetActionCard(
-              icon =
-                if (uiState.isCurrentPageBookmarked) Icons.Outlined.BookmarkAdded
-                else Icons.Outlined.BookmarkAdd,
-              label =
-                stringResource(
-                  if (uiState.isCurrentPageBookmarked) R.string.bookmarked else R.string.bookmark
-                ),
-              highlighted = uiState.isCurrentPageBookmarked,
-              onClick = {
-                showBottomMenuSheet = false
-                viewModel.toggleBookmarkCurrentPage()
-              },
-              modifier = Modifier.weight(1f),
-            )
-            QuickSheetActionCard(
-              icon = Icons.Outlined.DesktopWindows,
-              label = stringResource(R.string.desktop),
-              highlighted = activeTab.desktopMode,
-              onClick = {
-                showBottomMenuSheet = false
-                viewModel.toggleDesktopMode()
-              },
-              modifier = Modifier.weight(1f),
-            )
-            QuickSheetActionCard(
-              icon = Icons.Outlined.Share,
-              label = stringResource(R.string.share),
-              highlighted = false,
-              onClick = {
-                showBottomMenuSheet = false
-                val shareUrl = activeTab.url ?: return@QuickSheetActionCard
-                val shareIntent =
-                  Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, activeTab.title)
-                    putExtra(Intent.EXTRA_TEXT, shareUrl)
-                  }
-                context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share)))
-              },
-              modifier = Modifier.weight(1f),
-            )
-          }
-          HorizontalDivider(color = BrowserColors.BorderSubtle)
-          Spacer(modifier = Modifier.height(BrowserDimensions.Space4))
-        }
-
-        MenuSheetRow(
-          icon = Icons.AutoMirrored.Outlined.OpenInNew,
-          label = stringResource(R.string.open_new_tab),
-          onClick = {
-            showBottomMenuSheet = false
-            viewModel.openInNewTab()
-          },
-        )
-        MenuSheetRow(
-          icon = Icons.Outlined.VisibilityOff,
-          label = stringResource(R.string.open_private_tab),
-          subtitle =
-            if (uiState.canOpenPrivateTab) null
-            else stringResource(R.string.private_browsing_unavailable_short),
-          tint =
-            if (uiState.canOpenPrivateTab) BrowserColors.AccentPrimary
-            else BrowserColors.IconDisabled,
-          enabled = uiState.canOpenPrivateTab,
-          onClick = {
-            showBottomMenuSheet = false
-            viewModel.openNewPrivateTab()
-          },
-          modifier = Modifier.testTag("sheet_open_private_tab"),
-        )
-        if (!activeTab.isHomePage && uiState.currentSiteHost != null) {
-          val siteStatus = uiState.currentSiteProtection
-          MenuSheetRow(
-            icon =
-              if (siteStatus.effectiveEnabled) Icons.Rounded.Shield
-              else Icons.Outlined.Shield,
-            label =
-              when {
-                !uiState.adBlock.globalEnabled ->
-                  "${uiState.currentSiteHost} · ${stringResource(R.string.adblock_status_globally_paused)}"
-                siteStatus.effectiveEnabled ->
-                  "${uiState.currentSiteHost} · ${stringResource(R.string.adblock_status_protected)}"
-                else ->
-                  "${uiState.currentSiteHost} · ${stringResource(R.string.adblock_status_paused)}"
-              },
-            tint =
-              if (siteStatus.effectiveEnabled) BrowserColors.SecureGreen
-              else BrowserColors.FlameAccent,
-            onClick = {
-              showBottomMenuSheet = false
-              showSiteProtectionDialog = true
-            },
-            modifier = Modifier.testTag("sheet_site_protection_row"),
-          )
-        }
-        MenuSheetRow(
-          icon = Icons.Outlined.Bookmarks,
-          label = stringResource(R.string.bookmarks),
-          onClick = {
-            showBottomMenuSheet = false
-            onNavigateToBookmarks()
-          },
-        )
-        MenuSheetRow(
-          icon = Icons.Outlined.History,
-          label = stringResource(R.string.history),
-          onClick = {
-            showBottomMenuSheet = false
-            onNavigateToHistory()
-          },
-        )
-        MenuSheetRow(
-          icon = Icons.Outlined.Download,
-          label = stringResource(R.string.downloads),
-          onClick = {
-            showBottomMenuSheet = false
-            onNavigateToDownloads()
-          },
-        )
-        if (!activeTab.isHomePage) {
-          MenuSheetRow(
-            icon = Icons.Outlined.FindInPage,
-            label = stringResource(R.string.find_in_page),
-            onClick = {
-              showBottomMenuSheet = false
-              viewModel.openFindInPage()
-            },
-          )
-        }
-        MenuSheetRow(
-          icon = Icons.Outlined.Shield,
-          label = stringResource(R.string.adblock_protection),
-          tint =
-            if (uiState.adBlock.globalEnabled) BrowserColors.SecureGreen
-            else BrowserColors.FlameAccent,
-          onClick = {
-            showBottomMenuSheet = false
-            onNavigateToAdBlockSettings()
-          },
-          modifier = Modifier.testTag("sheet_adblock_settings_row"),
-        )
-        MenuSheetRow(
-          icon = Icons.Outlined.LocalFireDepartment,
-          label = stringResource(R.string.burn_browsing_data),
-          tint = BrowserColors.FlameAccent,
-          onClick = {
-            showBottomMenuSheet = false
-            showBurnConfirmDialog = true
-          },
-        )
-        MenuSheetRow(
-          icon = Icons.Outlined.Settings,
-          label = stringResource(R.string.settings),
-          onClick = {
-            showBottomMenuSheet = false
-            onNavigateToSettings()
-          },
-        )
+  BrowserOverflowMenuPopup(
+    visible = showOverflowMenu,
+    screenMaxWidth = screenMaxWidth,
+    screenMaxHeight = screenMaxHeight,
+    canGoBack = !activeTab.isHomePage || activeTab.canGoBack,
+    canGoForward = !activeTab.isHomePage && activeTab.canGoForward,
+    isHomePage = activeTab.isHomePage,
+    isLoading = activeTab.isLoading,
+    isBookmarked = uiState.isCurrentPageBookmarked,
+    canOpenPrivateTab = uiState.canOpenPrivateTab,
+    isDesktopMode = activeTab.desktopMode,
+    currentSiteHost = uiState.currentSiteHost,
+    adBlockGlobalEnabled = uiState.adBlock.globalEnabled,
+    siteProtectionEnabled = uiState.currentSiteProtection.effectiveEnabled,
+    onDismiss = { showOverflowMenu = false },
+    onBackClick = {
+      showOverflowMenu = false
+      viewModel.goBack()
+    },
+    onForwardClick = {
+      showOverflowMenu = false
+      viewModel.goForward()
+    },
+    onBookmarkClick = {
+      showOverflowMenu = false
+      viewModel.toggleBookmarkCurrentPage()
+    },
+    onDownloadToolbarClick = {
+      showOverflowMenu = false
+      onNavigateToDownloads()
+    },
+    onReloadClick = {
+      showOverflowMenu = false
+      viewModel.reloadOrStop()
+    },
+    onNewTabClick = {
+      showOverflowMenu = false
+      viewModel.openInNewTab()
+    },
+    onNewIncognitoTabClick = {
+      showOverflowMenu = false
+      viewModel.openNewPrivateTab()
+    },
+    onMoveTabToGroupClick = {
+      showOverflowMenu = false
+      showComingSoonToast()
+    },
+    onHistoryClick = {
+      showOverflowMenu = false
+      onNavigateToHistory()
+    },
+    onDeleteBrowsingDataClick = {
+      showOverflowMenu = false
+      onNavigateToDataClearingSettings()
+    },
+    onSiteControlsClick = {
+      showOverflowMenu = false
+      if (!activeTab.isHomePage && uiState.currentSiteHost != null) {
+        showSiteProtectionDialog = true
+      } else {
+        onNavigateToAdBlockSettings()
       }
-    }
-  }
+    },
+    onDownloadsClick = {
+      showOverflowMenu = false
+      onNavigateToDownloads()
+    },
+    onBookmarksClick = {
+      showOverflowMenu = false
+      onNavigateToBookmarks()
+    },
+    onRecentTabsClick = {
+      showOverflowMenu = false
+      showComingSoonToast()
+    },
+    onZoomClick = {
+      showOverflowMenu = false
+      showComingSoonToast()
+    },
+    onShareClick = {
+      showOverflowMenu = false
+      val shareUrl = activeTab.url
+      if (!activeTab.isHomePage && !shareUrl.isNullOrBlank()) {
+        val shareIntent =
+          Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, activeTab.title)
+            putExtra(Intent.EXTRA_TEXT, shareUrl)
+          }
+        context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.share)))
+      } else {
+        showComingSoonToast()
+      }
+    },
+    onFindInPageClick = {
+      showOverflowMenu = false
+      if (!activeTab.isHomePage) {
+        viewModel.openFindInPage()
+      } else {
+        showComingSoonToast()
+      }
+    },
+    onTranslateClick = {
+      showOverflowMenu = false
+      showComingSoonToast()
+    },
+    onReadingModeClick = {
+      showOverflowMenu = false
+      showComingSoonToast()
+    },
+    onInstallShortcutClick = {
+      showOverflowMenu = false
+      openAddShortcutForCurrentContext()
+    },
+    onDesktopSiteToggle = {
+      showOverflowMenu = false
+      viewModel.toggleDesktopMode()
+    },
+    onSettingsClick = {
+      showOverflowMenu = false
+      onNavigateToSettings()
+    },
+    onHelpFeedbackClick = {
+      showOverflowMenu = false
+      showComingSoonToast()
+    },
+  )
+
+  BrowserToolsBottomSheet(
+    visible = showBottomMenuSheet,
+    screenMaxHeight = screenMaxHeight,
+    isDesktopMode = activeTab.desktopMode,
+    onDismiss = { showBottomMenuSheet = false },
+    onStoreClick = showComingSoonToast,
+    onAddExtensionClick = showComingSoonToast,
+    onFindClick = {
+      showBottomMenuSheet = false
+      if (!activeTab.isHomePage) {
+        viewModel.openFindInPage()
+      } else {
+        showComingSoonToast()
+      }
+    },
+    onTranslateClick = {
+      showBottomMenuSheet = false
+      showComingSoonToast()
+    },
+    onAddHomeClick = {
+      showBottomMenuSheet = false
+      openAddShortcutForCurrentContext()
+    },
+    onNewTabClick = {
+      showBottomMenuSheet = false
+      viewModel.openInNewTab()
+    },
+    onDesktopSiteClick = {
+      showBottomMenuSheet = false
+      viewModel.toggleDesktopMode()
+    },
+    onAutoPlayClick = {
+      showBottomMenuSheet = false
+      showComingSoonToast()
+    },
+    onZoomClick = {
+      showBottomMenuSheet = false
+      showComingSoonToast()
+    },
+    onInspectClick = {
+      showBottomMenuSheet = false
+      showComingSoonToast()
+    },
+  )
 
   if (showAddShortcutDialog) {
     AddShortcutDialog(
@@ -771,6 +607,8 @@ fun BrowserScreen(
         viewModel.addShortcut(title, url)
         showAddShortcutDialog = false
       },
+      initialTitle = addShortcutInitialTitle,
+      initialUrl = addShortcutInitialUrl,
     )
   }
 
@@ -892,6 +730,57 @@ fun BrowserScreen(
   }
 }
 
+@Composable
+private fun BrowserWebViewPane(
+  tabId: String,
+  targetUrl: String?,
+  webViewGeneration: Int,
+  desktopMode: Boolean,
+  isPrivate: Boolean,
+  settings: BrowserSettings,
+  engineController: BrowserEngineController,
+  callbacks: WebViewCallbacks,
+) {
+  key(tabId, webViewGeneration) {
+    var lastAppliedConfig by remember {
+      mutableStateOf<Triple<String, BrowserSettings, Boolean>?>(null)
+    }
+    AndroidView(
+      modifier = Modifier.fillMaxSize().testTag("browser_webview"),
+      factory = { ctx ->
+        val tabView =
+          engineController.getOrCreateTabView(
+            context = ctx,
+            tabId = tabId,
+            settings = settings,
+            desktopMode = desktopMode,
+            callbacks = callbacks,
+            isPrivate = isPrivate,
+          )
+        lastAppliedConfig = Triple(tabId, settings, desktopMode)
+        val currentWebUrl =
+          (tabView as? WebView)?.url ?: engineController.getCommittedUrl(tabId)
+        if (!targetUrl.isNullOrBlank() && currentWebUrl.isNullOrBlank()) {
+          engineController.loadUrl(tabId, targetUrl)
+        }
+        tabView
+      },
+      update = { tabView ->
+        val currentConfig = Triple(tabId, settings, desktopMode)
+        if (lastAppliedConfig != currentConfig) {
+          lastAppliedConfig = currentConfig
+          engineController.applySettings(
+            tabId = tabId,
+            tabView = tabView,
+            settings = settings,
+            desktopMode = desktopMode,
+          )
+        }
+      },
+    )
+  }
+}
+
 private tailrec fun Context.findActivity(): Activity? =
   when (this) {
     is Activity -> this
@@ -900,80 +789,930 @@ private tailrec fun Context.findActivity(): Activity? =
   }
 
 @Composable
-private fun QuickSheetActionCard(
-  icon: ImageVector,
-  label: String,
-  highlighted: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
+private fun BrowserOverflowMenuPopup(
+  visible: Boolean,
+  screenMaxWidth: Dp,
+  screenMaxHeight: Dp,
+  canGoBack: Boolean,
+  canGoForward: Boolean,
+  isHomePage: Boolean,
+  isLoading: Boolean,
+  isBookmarked: Boolean,
+  canOpenPrivateTab: Boolean,
+  isDesktopMode: Boolean,
+  currentSiteHost: String?,
+  adBlockGlobalEnabled: Boolean,
+  siteProtectionEnabled: Boolean,
+  onDismiss: () -> Unit,
+  onBackClick: () -> Unit,
+  onForwardClick: () -> Unit,
+  onBookmarkClick: () -> Unit,
+  onDownloadToolbarClick: () -> Unit,
+  onReloadClick: () -> Unit,
+  onNewTabClick: () -> Unit,
+  onNewIncognitoTabClick: () -> Unit,
+  onMoveTabToGroupClick: () -> Unit,
+  onHistoryClick: () -> Unit,
+  onDeleteBrowsingDataClick: () -> Unit,
+  onSiteControlsClick: () -> Unit,
+  onDownloadsClick: () -> Unit,
+  onBookmarksClick: () -> Unit,
+  onRecentTabsClick: () -> Unit,
+  onZoomClick: () -> Unit,
+  onShareClick: () -> Unit,
+  onFindInPageClick: () -> Unit,
+  onTranslateClick: () -> Unit,
+  onReadingModeClick: () -> Unit,
+  onInstallShortcutClick: () -> Unit,
+  onDesktopSiteToggle: () -> Unit,
+  onSettingsClick: () -> Unit,
+  onHelpFeedbackClick: () -> Unit,
 ) {
-  Surface(
-    onClick = onClick,
-    modifier = modifier.height(68.dp),
-    shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-    color = if (highlighted) BrowserColors.AccentContainer else BrowserColors.SurfaceElevated,
-    border =
-      BorderStroke(
-        BrowserDimensions.BorderWidth,
-        if (highlighted) BrowserColors.AccentPrimary else BrowserColors.BorderSubtle,
+  var isMounted by remember { mutableStateOf(visible) }
+  if (visible && !isMounted) {
+    isMounted = true
+  }
+  val animProgress = remember { Animatable(if (visible) 1f else 0f) }
+
+  LaunchedEffect(visible) {
+    if (visible) {
+      isMounted = true
+      animProgress.animateTo(
+        targetValue = 1f,
+        animationSpec =
+          tween(durationMillis = 165, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)),
+      )
+    } else if (isMounted) {
+      animProgress.animateTo(
+        targetValue = 0f,
+        animationSpec = tween(durationMillis = 110, easing = FastOutLinearInEasing),
+      )
+      isMounted = false
+    }
+  }
+
+  if (!isMounted) return
+
+  val density = LocalDensity.current
+  val statusBarTopPx = WindowInsets.statusBars.getTop(density)
+  val anchorOffsetYPx = statusBarTopPx + with(density) { 48.dp.roundToPx() }
+  val menuWidth = 276.dp.coerceAtMost((screenMaxWidth - 16.dp).coerceAtLeast(220.dp))
+  val menuMaxHeight = (screenMaxHeight * 0.80f).coerceAtLeast(240.dp)
+  val hasActiveSiteControls = !isHomePage && currentSiteHost != null
+
+  val popupPositionProvider =
+    remember(anchorOffsetYPx) {
+      object : PopupPositionProvider {
+        override fun calculatePosition(
+          anchorBounds: IntRect,
+          windowSize: IntSize,
+          layoutDirection: LayoutDirection,
+          popupContentSize: IntSize,
+        ): IntOffset {
+          val x =
+            if (layoutDirection == LayoutDirection.Ltr) {
+              (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+            } else {
+              0
+            }
+          val maxY = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+          val y = (anchorBounds.top + anchorOffsetYPx).coerceIn(0, maxY)
+          return IntOffset(x, y)
+        }
+      }
+    }
+
+  Popup(
+    popupPositionProvider = popupPositionProvider,
+    onDismissRequest = {
+      if (visible) {
+        onDismiss()
+      }
+    },
+    properties =
+      PopupProperties(
+        focusable = visible,
+        dismissOnBackPress = visible,
+        dismissOnClickOutside = visible,
+        clippingEnabled = true,
       ),
   ) {
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.Center,
+    val menuContainerColor =
+      if (BrowserColors.isDark) BrowserColors.SurfacePrimary else BrowserColors.BackgroundPrimary
+
+    // Transparent padding preserves room for the 12.dp drop shadow inside the PopupWindow bounds
+    Box(
+      modifier =
+        Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 16.dp)
+    ) {
+      Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = menuContainerColor,
+        shadowElevation = 12.dp,
+        tonalElevation = 0.dp,
+        border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
+        modifier =
+          Modifier.width(menuWidth)
+            .heightIn(max = menuMaxHeight)
+            .graphicsLayer {
+              val p = animProgress.value
+              val scale = 0.92f + (0.08f * p)
+              scaleX = scale
+              scaleY = scale
+              translationY = -8.dp.toPx() * (1f - p)
+              alpha = (p * 1.4f).coerceIn(0f, 1f)
+              transformOrigin = TransformOrigin(1f, 0f)
+            }
+            .testTag("overflow_menu_popup"),
+      ) {
+      Column(modifier = Modifier.fillMaxWidth()) {
+        // Sticky top action row: 5 round buttons
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(horizontal = 12.dp, vertical = 8.dp)
+              .testTag("overflow_menu_action_row"),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          OverflowActionCircleButton(
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = stringResource(R.string.cd_back),
+            enabled = canGoBack,
+            onClick = onBackClick,
+            modifier = Modifier.testTag("menu_action_back"),
+          )
+          OverflowActionCircleButton(
+            icon = Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = stringResource(R.string.cd_forward),
+            enabled = canGoForward,
+            onClick = onForwardClick,
+            modifier = Modifier.testTag("menu_action_forward"),
+          )
+          OverflowActionCircleButton(
+            icon =
+              if (isBookmarked) Icons.Outlined.BookmarkAdded
+              else Icons.Outlined.BookmarkAdd,
+            contentDescription =
+              stringResource(
+                if (isBookmarked) R.string.remove_bookmark else R.string.bookmark_page
+              ),
+            enabled = !isHomePage,
+            highlighted = isBookmarked,
+            onClick = onBookmarkClick,
+            modifier = Modifier.testTag("menu_action_bookmark"),
+          )
+          OverflowActionCircleButton(
+            icon = Icons.Outlined.Download,
+            contentDescription = stringResource(R.string.downloads),
+            enabled = true,
+            onClick = onDownloadToolbarClick,
+            modifier = Modifier.testTag("menu_action_download"),
+          )
+          OverflowActionCircleButton(
+            icon = if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
+            contentDescription =
+              stringResource(if (isLoading) R.string.cd_stop_loading else R.string.action_reload),
+            enabled = !isHomePage,
+            onClick = onReloadClick,
+            modifier = Modifier.testTag("menu_action_reload"),
+          )
+        }
+
+        HorizontalDivider(thickness = 0.5.dp, color = BrowserColors.BorderSubtle)
+
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .weight(1f, fill = false)
+              .verticalScroll(rememberScrollState())
+              .padding(vertical = 4.dp)
+              .testTag("overflow_menu_scroll")
+        ) {
+          // Group 1
+          OverflowMenuRow(
+            icon = Icons.AutoMirrored.Outlined.OpenInNew,
+            label = stringResource(R.string.menu_new_tab),
+            onClick = onNewTabClick,
+            modifier = Modifier.testTag("menu_new_tab"),
+          )
+          OverflowMenuRow(
+            icon = Icons.Outlined.VisibilityOff,
+            label = stringResource(R.string.menu_incognito_tab),
+            subtitle =
+              if (canOpenPrivateTab) null
+              else stringResource(R.string.private_browsing_unavailable_short),
+            iconTint =
+              if (canOpenPrivateTab) BrowserColors.AccentPrimary
+              else BrowserColors.IconDisabled,
+            enabled = canOpenPrivateTab,
+            onClick = onNewIncognitoTabClick,
+            modifier = Modifier.testTag("menu_open_private_tab"),
+          )
+          OverflowMenuRow(
+            icon = Icons.Outlined.Tab,
+            label = stringResource(R.string.menu_move_tab_to_group),
+            onClick = onMoveTabToGroupClick,
+            modifier = Modifier.testTag("menu_move_tab_to_group"),
+          )
+
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 2.dp),
+            thickness = 0.5.dp,
+            color = BrowserColors.BorderSubtle,
+          )
+
+          // Group 2
+          OverflowMenuRow(
+            icon = Icons.Outlined.History,
+            label = stringResource(R.string.history),
+            onClick = onHistoryClick,
+            modifier = Modifier.testTag("menu_history"),
+          )
+          OverflowMenuRow(
+            icon = Icons.Outlined.DeleteOutline,
+            label = stringResource(R.string.menu_delete_browsing_data),
+            onClick = onDeleteBrowsingDataClick,
+            modifier = Modifier.testTag("menu_delete_browsing_data"),
+          )
+          OverflowMenuRow(
+            icon =
+              if (hasActiveSiteControls) {
+                if (siteProtectionEnabled) Icons.Rounded.Shield else Icons.Outlined.Shield
+              } else {
+                if (adBlockGlobalEnabled) Icons.Rounded.Shield else Icons.Outlined.Shield
+              },
+            label = stringResource(R.string.menu_site_controls),
+            subtitle =
+              if (hasActiveSiteControls) {
+                when {
+                  !adBlockGlobalEnabled ->
+                    "$currentSiteHost · ${stringResource(R.string.adblock_status_globally_paused)}"
+                  siteProtectionEnabled ->
+                    "$currentSiteHost · ${stringResource(R.string.adblock_status_protected)}"
+                  else ->
+                    "$currentSiteHost · ${stringResource(R.string.adblock_status_paused)}"
+                }
+              } else {
+                null
+              },
+            subtitleColor =
+              if (siteProtectionEnabled) BrowserColors.SecureGreen
+              else BrowserColors.FlameAccent,
+            iconTint =
+              if (hasActiveSiteControls) {
+                if (siteProtectionEnabled) BrowserColors.SecureGreen else BrowserColors.FlameAccent
+              } else {
+                if (adBlockGlobalEnabled) BrowserColors.SecureGreen else BrowserColors.FlameAccent
+              },
+            onClick = onSiteControlsClick,
+            modifier =
+              Modifier.testTag(
+                if (hasActiveSiteControls) "menu_site_protection" else "menu_adblock_settings"
+              ),
+          )
+
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 2.dp),
+            thickness = 0.5.dp,
+            color = BrowserColors.BorderSubtle,
+          )
+
+          // Group 3
+          OverflowMenuRow(
+            icon = Icons.Outlined.Download,
+            label = stringResource(R.string.downloads),
+            onClick = onDownloadsClick,
+            modifier = Modifier.testTag("menu_downloads"),
+          )
+          OverflowMenuRow(
+            icon = Icons.Outlined.Bookmarks,
+            label = stringResource(R.string.bookmarks),
+            onClick = onBookmarksClick,
+            modifier = Modifier.testTag("menu_bookmarks"),
+          )
+          OverflowMenuRow(
+            icon = Icons.Outlined.History,
+            label = stringResource(R.string.menu_recent_tabs),
+            onClick = onRecentTabsClick,
+            modifier = Modifier.testTag("menu_recent_tabs"),
+          )
+
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 2.dp),
+            thickness = 0.5.dp,
+            color = BrowserColors.BorderSubtle,
+          )
+
+          // Group 4
+          OverflowMenuRow(
+            icon = Icons.Outlined.ZoomIn,
+            label = stringResource(R.string.menu_zoom),
+            onClick = onZoomClick,
+            modifier = Modifier.testTag("menu_zoom"),
+          )
+
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 2.dp),
+            thickness = 0.5.dp,
+            color = BrowserColors.BorderSubtle,
+          )
+
+          // Group 5
+          OverflowMenuRow(
+            icon = Icons.Outlined.Share,
+            label = stringResource(R.string.share),
+            enabled = !isHomePage,
+            onClick = onShareClick,
+            modifier = Modifier.testTag("menu_share"),
+          )
+          OverflowMenuRow(
+            icon = Icons.Outlined.FindInPage,
+            label = stringResource(R.string.find_in_page),
+            enabled = !isHomePage,
+            onClick = onFindInPageClick,
+            modifier = Modifier.testTag("menu_find_in_page"),
+          )
+          OverflowMenuRow(
+            icon = Icons.Outlined.Translate,
+            label = stringResource(R.string.menu_translate),
+            onClick = onTranslateClick,
+            modifier = Modifier.testTag("menu_translate"),
+          )
+          OverflowMenuRow(
+            icon = Icons.AutoMirrored.Outlined.ChromeReaderMode,
+            label = stringResource(R.string.menu_reading_mode),
+            onClick = onReadingModeClick,
+            modifier = Modifier.testTag("menu_reading_mode"),
+          )
+          OverflowMenuRow(
+            icon = Icons.AutoMirrored.Outlined.AddToHomeScreen,
+            label = stringResource(R.string.menu_install_shortcut),
+            onClick = onInstallShortcutClick,
+            modifier = Modifier.testTag("menu_install_shortcut"),
+          )
+          OverflowMenuRow(
+            icon = Icons.Outlined.DesktopWindows,
+            label = stringResource(R.string.desktop_site),
+            iconTint =
+              if (isDesktopMode) BrowserColors.AccentPrimary else BrowserColors.IconActive,
+            onClick = onDesktopSiteToggle,
+            trailingContent = {
+              Checkbox(
+                checked = isDesktopMode,
+                onCheckedChange = { onDesktopSiteToggle() },
+                colors =
+                  CheckboxDefaults.colors(
+                    checkedColor = BrowserColors.AccentPrimary,
+                    uncheckedColor = BrowserColors.IconSecondary,
+                    checkmarkColor = BrowserColors.BackgroundPrimary,
+                  ),
+                modifier = Modifier.testTag("menu_desktop_site_checkbox"),
+              )
+            },
+            modifier = Modifier.testTag("menu_desktop_site"),
+          )
+
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 2.dp),
+            thickness = 0.5.dp,
+            color = BrowserColors.BorderSubtle,
+          )
+
+          // Group 6
+          OverflowMenuRow(
+            icon = Icons.Outlined.Settings,
+            label = stringResource(R.string.settings),
+            onClick = onSettingsClick,
+            modifier = Modifier.testTag("menu_settings"),
+          )
+          OverflowMenuRow(
+            icon = Icons.AutoMirrored.Outlined.HelpOutline,
+            label = stringResource(R.string.menu_help_feedback),
+            onClick = onHelpFeedbackClick,
+            modifier = Modifier.testTag("menu_help_feedback"),
+          )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun OverflowActionCircleButton(
+  icon: ImageVector,
+  contentDescription: String,
+  enabled: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  highlighted: Boolean = false,
+) {
+  Box(
+    modifier =
+      modifier
+        .size(48.dp)
+        .clip(CircleShape)
+        .clickable(enabled = enabled, onClick = onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    Box(
+      modifier =
+        Modifier.size(40.dp)
+          .clip(CircleShape)
+          .background(
+            when {
+              highlighted -> BrowserColors.AccentContainer
+              enabled -> BrowserColors.SurfaceElevated
+              else -> BrowserColors.SurfaceElevated.copy(alpha = 0.5f)
+            }
+          ),
+      contentAlignment = Alignment.Center,
     ) {
       Icon(
         imageVector = icon,
-        contentDescription = null,
-        tint = if (highlighted) BrowserColors.AccentPrimary else BrowserColors.IconActive,
-        modifier = Modifier.size(22.dp),
-      )
-      Spacer(modifier = Modifier.height(BrowserDimensions.Space4))
-      Text(
-        text = label,
-        style = BrowserTypography.ShortcutLabel,
-        color = BrowserColors.TextPrimary,
-        maxLines = 1,
+        contentDescription = contentDescription,
+        tint =
+          when {
+            !enabled -> BrowserColors.IconDisabled
+            highlighted -> BrowserColors.AccentPrimary
+            else -> BrowserColors.IconActive
+          },
+        modifier = Modifier.size(20.dp),
       )
     }
   }
 }
 
 @Composable
-private fun MenuSheetRow(
+private fun OverflowMenuRow(
   icon: ImageVector,
   label: String,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   subtitle: String? = null,
+  subtitleColor: Color = BrowserColors.TextSecondary,
   enabled: Boolean = true,
-  tint: androidx.compose.ui.graphics.Color = BrowserColors.IconActive,
+  iconTint: Color = BrowserColors.IconActive,
+  trailingContent: (@Composable () -> Unit)? = null,
 ) {
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .height(if (subtitle != null) 56.dp else 48.dp)
+        .heightIn(min = 48.dp)
         .clickable(enabled = enabled, onClick = onClick)
-        .padding(horizontal = BrowserDimensions.Space8),
+        .padding(horizontal = 16.dp, vertical = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-    Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = if (enabled) iconTint else BrowserColors.IconDisabled,
+      modifier = Modifier.size(24.dp),
+    )
+    Spacer(modifier = Modifier.width(16.dp))
     Column(modifier = Modifier.weight(1f)) {
       Text(
         text = label,
         style = BrowserTypography.Body,
         color = if (enabled) BrowserColors.TextPrimary else BrowserColors.TextMuted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
       if (subtitle != null) {
         Text(
           text = subtitle,
           style = BrowserTypography.ShortcutLabel,
-          color = BrowserColors.FlameAccent,
+          color = subtitleColor,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
+    if (trailingContent != null) {
+      Spacer(modifier = Modifier.width(8.dp))
+      trailingContent()
+    }
+  }
+}
+
+@Composable
+private fun BrowserToolsBottomSheet(
+  visible: Boolean,
+  screenMaxHeight: Dp,
+  isDesktopMode: Boolean,
+  onDismiss: () -> Unit,
+  onStoreClick: () -> Unit,
+  onAddExtensionClick: () -> Unit,
+  onFindClick: () -> Unit,
+  onTranslateClick: () -> Unit,
+  onAddHomeClick: () -> Unit,
+  onNewTabClick: () -> Unit,
+  onDesktopSiteClick: () -> Unit,
+  onAutoPlayClick: () -> Unit,
+  onZoomClick: () -> Unit,
+  onInspectClick: () -> Unit,
+) {
+  var isMounted by remember { mutableStateOf(visible) }
+  if (visible && !isMounted) {
+    isMounted = true
+  }
+  var isExpanded by remember { mutableStateOf(false) }
+  val animProgress = remember { Animatable(if (visible) 1f else 0f) }
+  val dragOffset = remember { Animatable(0f) }
+  val scope = rememberCoroutineScope()
+
+  LaunchedEffect(visible) {
+    if (visible) {
+      isExpanded = false
+      dragOffset.snapTo(0f)
+      isMounted = true
+      animProgress.animateTo(
+        targetValue = 1f,
+        animationSpec =
+          tween(durationMillis = 200, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)),
+      )
+    } else if (isMounted) {
+      animProgress.animateTo(
+        targetValue = 0f,
+        animationSpec = tween(durationMillis = 150, easing = FastOutLinearInEasing),
+      )
+      dragOffset.snapTo(0f)
+      isMounted = false
+    }
+  }
+
+  if (!isMounted) return
+
+  if (visible) {
+    BackHandler(onBack = onDismiss)
+  }
+
+  val density = LocalDensity.current
+  val halfSheetMaxHeight = (screenMaxHeight * 0.45f).coerceAtLeast(220.dp)
+  val expandedSheetMaxHeight = (screenMaxHeight * 0.85f).coerceAtLeast(halfSheetMaxHeight)
+  var measuredHeightPx by remember {
+    mutableFloatStateOf(with(density) { halfSheetMaxHeight.toPx() })
+  }
+  val dismissThresholdPx = with(density) { 68.dp.toPx() }
+  val expandThresholdPx = with(density) { 40.dp.toPx() }
+  var gestureDeltaPx by remember { mutableFloatStateOf(0f) }
+  val dragState =
+    rememberDraggableState { delta ->
+      gestureDeltaPx += delta
+      scope.launch {
+        dragOffset.snapTo((dragOffset.value + delta).coerceAtLeast(0f))
+      }
+    }
+
+  val scrimInteraction = remember { MutableInteractionSource() }
+
+  Box(modifier = Modifier.fillMaxSize().zIndex(45f)) {
+    Box(
+      modifier =
+        Modifier.fillMaxSize()
+          .drawBehind { drawRect(Color.Black.copy(alpha = 0.36f * animProgress.value)) }
+          .then(
+            if (visible) {
+              Modifier.clickable(
+                interactionSource = scrimInteraction,
+                indication = null,
+                onClick = onDismiss,
+              )
+            } else {
+              Modifier
+            }
+          )
+          .testTag("bottom_tools_sheet_scrim")
+    )
+
+    val sheetContainerColor =
+      if (BrowserColors.isDark) BrowserColors.SurfacePrimary else BrowserColors.BackgroundPrimary
+
+    Surface(
+      shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+      color = sheetContainerColor,
+      shadowElevation = 12.dp,
+      tonalElevation = 0.dp,
+      border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
+      modifier =
+        Modifier.align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .widthIn(max = 600.dp)
+          .heightIn(max = if (isExpanded) expandedSheetMaxHeight else halfSheetMaxHeight)
+          .onSizeChanged { size ->
+            if (size.height > 0) measuredHeightPx = size.height.toFloat()
+          }
+          .graphicsLayer {
+            val baseOffset = (1f - animProgress.value) * measuredHeightPx
+            translationY = (baseOffset + dragOffset.value).coerceAtLeast(0f)
+          }
+          // Block pointer events on headers, spacers, and padding inside the sheet from falling through to the scrim
+          .pointerInput(Unit) {
+            awaitPointerEventScope {
+              while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                event.changes.forEach { change ->
+                  if (change.changedToUp() && !change.isConsumed) {
+                    change.consume()
+                  }
+                }
+              }
+            }
+          }
+          .testTag("bottom_tools_sheet"),
+    ) {
+      Column(
+        modifier =
+          Modifier.fillMaxWidth()
+            .navigationBarsPadding(),
+      ) {
+        // Drag handle area — responsive 1:1 finger tracking with spring snap
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .draggable(
+                state = dragState,
+                orientation = Orientation.Vertical,
+                onDragStarted = { gestureDeltaPx = 0f },
+                onDragStopped = { velocity ->
+                  val currentOffset = dragOffset.value
+                  val totalDrag = gestureDeltaPx
+                  when {
+                    totalDrag < -expandThresholdPx || velocity < -550f -> {
+                      isExpanded = true
+                      scope.launch {
+                        dragOffset.animateTo(
+                          0f,
+                          spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                          ),
+                        )
+                      }
+                    }
+                    isExpanded &&
+                      (totalDrag > expandThresholdPx || velocity > 550f) &&
+                      currentOffset <= dismissThresholdPx -> {
+                      isExpanded = false
+                      scope.launch {
+                        dragOffset.animateTo(
+                          0f,
+                          spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                          ),
+                        )
+                      }
+                    }
+                    currentOffset > dismissThresholdPx || velocity > 650f -> {
+                      onDismiss()
+                    }
+                    else -> {
+                      scope.launch {
+                        dragOffset.animateTo(
+                          0f,
+                          spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                          ),
+                        )
+                      }
+                    }
+                  }
+                },
+              )
+              .padding(top = 10.dp, bottom = 6.dp)
+              .testTag("sheet_drag_handle"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Box(
+            modifier =
+              Modifier.size(width = 36.dp, height = 4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(BrowserColors.TextMuted.copy(alpha = 0.4f))
+          )
+        }
+
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .verticalScroll(rememberScrollState())
+              .padding(horizontal = 16.dp)
+              .padding(bottom = 12.dp),
+        ) {
+          // Extensions header row
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = stringResource(R.string.extensions),
+              style = BrowserTypography.SectionTitle,
+              color = BrowserColors.TextPrimary,
+            )
+            Box(
+              modifier = Modifier.minimumInteractiveComponentSize(),
+              contentAlignment = Alignment.CenterEnd,
+            ) {
+              Surface(
+                onClick = onStoreClick,
+                shape = RoundedCornerShape(50),
+                color = BrowserColors.SurfaceElevated,
+                border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
+                modifier = Modifier.testTag("sheet_extensions_store_pill"),
+              ) {
+                Text(
+                  text = stringResource(R.string.extensions_store_pill),
+                  style = BrowserTypography.ShortcutLabel.copy(fontWeight = FontWeight.Medium),
+                  color = BrowserColors.AccentPrimary,
+                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+              }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(6.dp))
+
+          // Extensions horizontal strip
+          LazyRow(
+            modifier = Modifier.fillMaxWidth().testTag("sheet_extensions_row"),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 2.dp),
+          ) {
+            item(key = "add_extension") {
+              Column(
+                modifier =
+                  Modifier.width(56.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onAddExtensionClick)
+                    .padding(vertical = 2.dp)
+                    .testTag("sheet_extension_add_item"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+              ) {
+                Box(
+                  modifier =
+                    Modifier.size(48.dp)
+                      .clip(RoundedCornerShape(14.dp))
+                      .background(BrowserColors.SurfaceElevated),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.extensions_add_placeholder),
+                    tint = BrowserColors.IconActive,
+                    modifier = Modifier.size(22.dp),
+                  )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                  text = stringResource(R.string.extensions_add_placeholder),
+                  style = BrowserTypography.ShortcutLabel.copy(fontSize = 11.sp),
+                  color = BrowserColors.TextSecondary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  textAlign = TextAlign.Center,
+                )
+              }
+            }
+          }
+
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 10.dp),
+            color = BrowserColors.BorderSubtle,
+          )
+
+          Text(
+            text = stringResource(R.string.page_tools),
+            style = BrowserTypography.SectionTitle,
+            color = BrowserColors.TextPrimary,
+          )
+
+          Spacer(modifier = Modifier.height(10.dp))
+
+          // 5-column Page Tools grid
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            PageToolGridItem(
+              icon = Icons.Outlined.FindInPage,
+              label = stringResource(R.string.tool_find),
+              highlighted = false,
+              onClick = onFindClick,
+              modifier = Modifier.weight(1f).testTag("tool_find"),
+            )
+            PageToolGridItem(
+              icon = Icons.Outlined.Translate,
+              label = stringResource(R.string.tool_translate),
+              highlighted = false,
+              onClick = onTranslateClick,
+              modifier = Modifier.weight(1f).testTag("tool_translate"),
+            )
+            PageToolGridItem(
+              icon = Icons.AutoMirrored.Outlined.AddToHomeScreen,
+              label = stringResource(R.string.tool_add_home),
+              highlighted = false,
+              onClick = onAddHomeClick,
+              modifier = Modifier.weight(1f).testTag("tool_add_home"),
+            )
+            PageToolGridItem(
+              icon = Icons.AutoMirrored.Outlined.OpenInNew,
+              label = stringResource(R.string.tool_new_tab),
+              highlighted = false,
+              onClick = onNewTabClick,
+              modifier = Modifier.weight(1f).testTag("tool_new_tab"),
+            )
+            PageToolGridItem(
+              icon = Icons.Outlined.DesktopWindows,
+              label = stringResource(R.string.tool_desktop_site),
+              highlighted = isDesktopMode,
+              onClick = onDesktopSiteClick,
+              modifier = Modifier.weight(1f).testTag("tool_desktop_site"),
+            )
+          }
+
+          Spacer(modifier = Modifier.height(8.dp))
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            PageToolGridItem(
+              icon = Icons.Outlined.PlayCircle,
+              label = stringResource(R.string.tool_auto_play),
+              highlighted = false,
+              onClick = onAutoPlayClick,
+              modifier = Modifier.weight(1f).testTag("tool_auto_play"),
+            )
+            PageToolGridItem(
+              icon = Icons.Outlined.ZoomIn,
+              label = stringResource(R.string.tool_zoom),
+              highlighted = false,
+              onClick = onZoomClick,
+              modifier = Modifier.weight(1f).testTag("tool_zoom"),
+            )
+            PageToolGridItem(
+              icon = Icons.Outlined.Code,
+              label = stringResource(R.string.tool_inspect),
+              highlighted = false,
+              onClick = onInspectClick,
+              modifier = Modifier.weight(1f).testTag("tool_inspect"),
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(1f))
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PageToolGridItem(
+  icon: ImageVector,
+  label: String,
+  highlighted: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier =
+      modifier
+        .minimumInteractiveComponentSize()
+        .clip(RoundedCornerShape(12.dp))
+        .clickable(onClick = onClick)
+        .padding(vertical = 4.dp, horizontal = 2.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Box(
+      modifier =
+        Modifier.size(48.dp)
+          .clip(RoundedCornerShape(14.dp))
+          .background(
+            if (highlighted) BrowserColors.AccentContainer else BrowserColors.SurfaceElevated
+          ),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = label,
+        tint = if (highlighted) BrowserColors.AccentPrimary else BrowserColors.IconActive,
+        modifier = Modifier.size(22.dp),
+      )
+    }
+    Spacer(modifier = Modifier.height(5.dp))
+    Text(
+      text = label,
+      style = BrowserTypography.ShortcutLabel.copy(fontSize = 11.sp),
+      color = if (highlighted) BrowserColors.AccentPrimary else BrowserColors.TextSecondary,
+      maxLines = 2,
+      lineHeight = 13.sp,
+      overflow = TextOverflow.Ellipsis,
+      textAlign = TextAlign.Center,
+    )
   }
 }
 

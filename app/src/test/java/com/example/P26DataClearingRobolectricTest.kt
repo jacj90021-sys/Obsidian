@@ -651,6 +651,11 @@ class P26DataClearingRobolectricTest {
       composeRule.waitForIdle()
       composeRule
         .onNodeWithTag("settings_list")
+        .performScrollToNode(hasTestTag("settings_category_data_clearing"))
+      composeRule.onNodeWithTag("settings_category_data_clearing").assertIsDisplayed().performClick()
+      composeRule.waitForIdle()
+      composeRule
+        .onNodeWithTag("settings_category_list")
         .performScrollToNode(hasTestTag("settings_data_clearing_row"))
       composeRule.onNodeWithTag("settings_data_clearing_row").assertIsDisplayed().performClick()
       waitForCondition { showDataClearing.value }

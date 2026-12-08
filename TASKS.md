@@ -527,8 +527,89 @@
       - **`:app:testDebugUnitTest` (JVM + Robolectric SDK 36 + Compose UI, GCS Maven mirror):** `41` suites, `197` total (`166` executed & passed, `0` failed, `0` errors, `31` host-JNI tests skipped via `assumeTrue`) — including `P26DataClearingRobolectricTest` (`3/3` passed) and `P26AppLifecycleDataClearingRobolectricTest` (`1/1` passed).
       - **Physical Device / Live WebView ART Execution Status:** No `adb` / Android emulator is present in this container, so real Chromium `CookieManager`, `WebStorageCompat`, `app_webview` file handles, live `WorkManager` Doze timing, and swipe-from-Recents process death could not be executed on physical hardware.
 
+37. **Shortcut Grid Limit & Animated Pagination (P25.1)**
+    - **4x3 Page Capacity & Automatic Empty Next Page Creation (`ShortcutPagination.kt`, `HomePageContent.kt`, `BrowserViewModel.kt`):**
+      - Preserved the existing 4-column `LazyVerticalGrid` (`ShortcutTile` + `BrandShortcutLogo`), horizontal navigation strip, and dark `#191B28` layout while capping visible shortcuts at `3` rows per page (`SHORTCUTS_PER_PAGE = 12`).
+      - Updated `ShortcutPagination` (`pageCountForShortcuts = (count / 12) + 1` and `buildShortcutPages`) so filling all `12` shortcut positions on any page (`12`, `24`, `36`, `60`, ...) immediately creates one empty next page (`items = emptyList()`, trailing `shortcut_tile_add`) and its pagination dot without creating extra unnecessary empty pages.
+      - Wrapped the 4-column `LazyVerticalGrid` inside a Compose `HorizontalPager` with single-page fling snapping (`PagerSnapDistance.atMost(1)`), responsive viewport spacing (`BoxWithConstraints` compact fallback on short screens), gentle scale/alpha page transitions (`lerpFloat`), and matching horizontal swipe handling across the lower home area (`shortcut_empty_swipe_area`) so users can swipe freely in both directions into empty or populated pages.
+      - Fixed `addShortcut` target page calculation (`pageIndexForShortcutIndex(count - 1)`) and added serialized `homeShortcutPageSaveJob` + `pendingShortcutPage` tracking in `BrowserViewModel` plus `!pagerState.isScrollInProgress` guarding in `HomePageContent` so rapid swipes and async DataStore saves never bounce pages backward.
+    - **Centered Sliding Pagination Indicator & Animations (`ShortcutPaginationComponents.kt`):**
+      - Added `ShortcutPageIndicator` displaying one tappable `48.dp` accessible dot slot per page up to a maximum `5`-dot sliding window (`MAX_VISIBLE_DOTS = 5`) inside a `clipToBounds()` viewport.
+      - Spring-animated sliding window offset (`animateFloatAsState` + `IntOffset`), continuous pill-width (`7.dp..20.dp`) and `TextMuted -> AccentPrimary` color interpolation from `currentPageOffsetFraction`, and animated scale/alpha attenuation on overflowing edge dots.
+    - **Shortcut Management & Page Persistence (`BrowserRepository.kt`, `BrowserPreferences.kt`, `BrowserComponents.kt`, `BrowserScreen.kt`):**
+      - Reused Room `shortcuts` (`BrowserDao`) without schema changes to add `updateShortcut`, `moveShortcut`, and `reorderShortcut`, wired via long-press `ShortcutOptionsDialog` (Open in new tab, Edit, Move earlier, Move later, Remove) with inline validation and automatic page follow/clamp.
+      - Persisted `homeShortcutPage` in DataStore (`BrowserPreferences`) and gated `HomePageContent` pager initialization behind `hasLoadedShortcuts` so cold restarts (including restoring onto an automatically created empty Page 2) and returning Home restore the last selected page cleanly without a Page-0 flash.
+    - **Verified Build & Test Results (Strictly Separated by Environment):**
+      - **`:obsidian_core:testDebugUnitTest` (`--rerun`, JVM + Robolectric SDK 36):** `3` suites, `13` total (`13` passed, `0` failed, `0` errors, `0` skipped).
+      - **`:app:testDebugUnitTest` (`--rerun`, JVM + Robolectric SDK 36 + Compose UI, GCS Maven mirror):** `43` suites, `201` total (`170` executed & passed, `0` failed, `0` errors, `31` host-JNI tests skipped via `assumeTrue`), including `P25ShortcutPaginationRobolectricTest` (`3/3` passed verifying `11`->1 page, `12`->2 pages with empty Page 2, swipe-left into empty Page 2 before adding, adding 13th shortcut onto Page 2, `24`->3rd empty page, `50`/`60`/`85` shortcuts, sliding 5-dot window, bidirectional & open-area swiping, edit/move/delete persistence, and `12->11` page clamping) and `P25ShortcutRestartRobolectricTest` (`1/1` passed covering `MainActivity` restart restoration on both populated and empty Page 2 and `navigateHome` page restoration).
+      - **Physical Device Execution Status:** No `adb` / Android emulator is available in this container, so real-device 60fps gesture feel and hardware rendering were not tested directly (`compile_applet` and Robolectric UI tests ran in JVM).
+
+38. **White-Default Light Theme & Dark Theme Toggle (P27)**
+    - **Default Light/White Preferences & WebView Sync (`BrowserPreferences.kt`, `WebViewController.kt`):**
+      - Changed `BrowserSettings.darkWebContent` and DataStore `DARK_WEB_CONTENT` fallback from `true` to **`false`** so the browser always starts in White/Light theme with the toggle OFF.
+      - Updated `WebViewController` (`getOrCreateWebView` and `applySettings`) to default `WebView` background to `Color.WHITE`, dynamically switch `0xFF191B28` <-> `Color.WHITE` + `invalidate()` when `darkWebContent` changes, and apply `ALGORITHMIC_DARKENING`, `FORCE_DARK`, and `FORCE_DARK_STRATEGY` consistently.
+    - **Dynamic Light/Dark Design System & OS Night Override (`Color.kt`, `Theme.kt`, `MainActivity.kt`, `themes.xml`, `colors.xml`, `AndroidManifest.xml`, `BrowserComponents.kt`, `FilterListsScreen.kt`):**
+      - Replaced static dark `BrowserColors` with `LocalBrowserColors` backed by `LightBrowserColorPalette` (`#FFFFFF` white canvas, `#F5F7FB` surfaces, `#EBEEF5` pills/chips, `#141724` ink, `#2563EB` accent, `#D5DCE9` shortcut brand tile border) and `DarkBrowserColorPalette` (`#191B28`), switched by `ObsidianBrowserTheme(darkTheme)`.
+      - Switched `Theme.ObsidianBrowser` to `android:Theme.Material.Light.NoActionBar` with white `obsidian_bg` (`#FFFFFFFF`), added `uiMode` to `MainActivity` `configChanges`, and wired `MainActivity` to sync `enableEdgeToEdge` bar styles, window background, and API 31+ `UiModeManager.setApplicationNightMode` with `settings.darkWebContent` (preventing OS night mode from darkening white default).
+      - Renamed `setting_dark_pages` (`SettingsScreen.kt` / `strings.xml`) from `"Dark web pages"` to **`"Dark theme"`** (`"Use dark theme for Obsidian and web pages"`) with `setting_dark_theme_switch`.
+    - **Verified Build & Test Results:**
+      - **`:obsidian_core:testDebugUnitTest` (`--rerun`):** `3` suites, `13` total (`13` passed, `0` failed, `0` skipped).
+      - **`:app:testDebugUnitTest` (`--rerun`, GCS Maven mirror):** `44` suites, `205` total (`174` executed & passed, `0` failed, `31` host-JNI tests skipped via `assumeTrue`), including `P27ThemeToggleRobolectricTest` (`4/4` passed under OS `-night` qualifier).
+      - **Physical Device Execution Status:** Real-device visual WebView darkening and Chromium `prefers-color-scheme` rendering remain unverified directly in this container (`NO_ADB`).
+
+39. **Complete Settings UI/UX Redesign (P28)**
+    - **Shared Flat Material 3 Settings Design Language (`BrowserComponents.kt`, `SettingsComponents.kt`, `SettingsDialogs.kt`):**
+      - Updated `BrowserTopHeader` to a clean flat `BackgroundPrimary` toolbar with a subtle `0.8.dp` bottom divider (replacing 4-sided card framing).
+      - Added restrained Settings primitives (`SettingsSectionHeader` in `AccentPrimary`, `SettingsGroupDivider`, `SettingsNavigationRow`, `SettingsToggleRow`, `SettingsStatusRow`, `SettingsRadioRow`) using consistent `22.dp` `Icons.Outlined.*` vectors, `48.dp` minimum touch targets, right-aligned switches/values/radios/chevrons, and `widthIn(max = 640.dp)` wide-screen centering without decorative cards, borders, or emojis.
+      - Extracted picker & disclosure dialogs (`SearchEnginePickerDialog`, `WebRtcPolicyPickerDialog`, `OpenSourceNoticesDialog`).
+    - **Redesigned 7-Category `SettingsScreen` & Navigation (`SettingsScreen.kt`, `BrowserNavHost.kt`, `strings.xml`):**
+      - Organized all real OBSIDIAN controls cleanly into **General** (OS Default Browser status + `RoleManager`/`ACTION_MANAGE_DEFAULT_APPS_SETTINGS` picker, Search engine picker row), **Appearance** (`Dark theme`), **Privacy & protection** (`AdBlock & site protection`, direct `Filter lists` entry, `HTTPS-Only mode`, `Safe Browsing`, `Strict mixed content blocking`, `WebRTC IP privacy` dialog, inline `Anti-fingerprinting protection` modes + conditional 5 custom switches), **Privacy & data** (`Data Clearing`, direct `Automatic data clearing`, restrained `Burn browsing data`), **Downloads** (`Manage downloads` -> `DownloadsScreen`, `Open system Downloads` -> `DownloadManager.ACTION_VIEW_DOWNLOADS` with fallback notice), **Advanced** (`Desktop mode by default`, `JavaScript`, `Block pop-ups`, `WebSocket tracker protection`, `Pre-resolution tracker gate`, `System Private DNS (DoT)`), and **About OBSIDIAN** (`App version`, dynamic `WebViewCompat` `Browser engine` version, `Open-source notices` dialog).
+      - Excluded unimplemented placeholder categories (`Password manager`, `Autofill`) rather than shipping non-functional UI.
+    - **Visually Unified Settings Subpages:**
+      - Refined `AdBlockSettingsScreen.kt`, `FilterListsScreen.kt`, `DataClearingSettingsScreen.kt`, and `AutomaticDataClearingSettingsScreen.kt` to share the same flat Material 3 list rhythm, hairline dividers, restrained `22.dp` outlined icons, and `widthIn(max = 640.dp)` centering while preserving every existing `testTag`, control, and confirmation flow.
+    - **Verified Build & Test Results:**
+      - **`:obsidian_core:testDebugUnitTest` (JVM + Robolectric SDK 36):** `3` suites, `13` total (`13` passed, `0` failed, `0` errors, `0` skipped).
+      - **`:app:testDebugUnitTest` (`--rerun`, JVM + Robolectric SDK 36 + Compose UI, GCS Maven mirror):** `45` suites, `207` total (`176` executed & passed, `0` failed, `0` errors, `31` host-JNI tests skipped via `assumeTrue`), including `P28SettingsRedesignRobolectricTest` (`2/2` passed), `AdBlockSettingsUiRobolectricTest` (`4/4`), `P12SecurityUiRobolectricTest` (`4/4`), `P21AntiFingerprintingTest` (`10/10`), `P26DataClearingRobolectricTest` (`3/3`), and `P27ThemeToggleRobolectricTest` (`4/4`).
+      - **Physical Device Execution Status:** No `adb` / Android emulator is present in this container (`NO_ADB`), so live device visual rendering and system Default Browser / Downloads intent pickers could not be visually inspected on hardware.
+
+40. **Settings Category Structure Correction**
+    - **Canonical 12-Category Organization (`SettingsScreen.kt`, `strings.xml`):**
+      - Preserved the clean light-first / dark-supported Material 3 Settings visual design (`SettingsComponents.kt`, `SettingsDialogs.kt`) and all DataStore preference keys, defaults, callbacks, and navigation routes without altering any underlying behavior.
+      - Reorganized all existing Settings controls strictly into the required category order with zero empty headers and zero invented placeholder settings:
+        1. **General:** `Default browser`, `Search engine`
+        2. **Appearance & Navigation:** `Dark theme`, `Desktop mode by default`
+        3. **Start Page:** *(omitted — no implemented Settings controls exist)*
+        4. **Accessibility & Reading:** *(omitted — no implemented Settings controls exist)*
+        5. **Privacy & Security:** `HTTPS-Only mode`, `Safe Browsing`, `Strict mixed content blocking`, `WebRTC IP privacy`, `Anti-fingerprinting protection` (mode radios + conditional 5 custom surface switches)
+        6. **Ad & Tracker Blocking:** `AdBlock & site protection`, `Filter lists`, `WebSocket tracker protection`, `Pre-resolution tracker gate`
+        7. **Data Clearing:** `Data Clearing`, `Automatic data clearing`, `Burn browsing data`
+        8. **Permissions & Site Settings:** `JavaScript`, `Block pop-ups`
+        9. **Passwords, Downloads & Storage:** `Manage downloads`, `Open system Downloads`
+        10. **Advanced:** `System Private DNS (DoT)`
+        11. **Sync & Backup:** *(omitted — no implemented features exist)*
+        12. **About OBSIDIAN:** `App version`, `Browser engine`, `Open-source notices`
+    - **Updated Robolectric UI Verification (`P28SettingsRedesignRobolectricTest.kt`, `AdBlockSettingsUiRobolectricTest.kt`):**
+      - Updated `AdBlockSettingsUiRobolectricTest` to scroll `settings_list` to `settings_adblock_row` inside Category 6 (`Ad & Tracker Blocking`).
+      - Added `test03_settingsCategoriesFollowExactOrderAndPlaceEverySettingInItsIntendedSection` asserting exact category ordering, exact heading strings, strict item containment between headers, and absence of legacy/empty/placeholder headers.
+    - **Verified Build & Test Results:**
+      - **`:obsidian_core:testDebugUnitTest` (`--rerun`):** `3` suites, `13` total (`13` passed, `0` failed, `0` errors, `0` skipped).
+      - **`:app:testDebugUnitTest` (`--rerun`, GCS Maven mirror):** `45` suites, `208` total (`177` executed & passed, `0` failed, `0` errors, `31` host-JNI tests skipped via `assumeTrue`), including `P28SettingsRedesignRobolectricTest` (`3/3` passed) and `AdBlockSettingsUiRobolectricTest` (`4/4` passed).
+      - **Physical Device Execution Status:** No `adb` / Android emulator is present in this container (`NO_ADB`).
+
+41. **Settings Navigation Correction (12-Category Hub & Dedicated Category Screens)**
+    - **Main Settings Category Hub (`SettingsScreen.kt`, `SettingsCategory.kt`, `strings.xml`):**
+      - Replaced the single flat scrolling Settings screen with a clean 12-row category list (`General`, `Appearance & Navigation`, `Start Page`, `Accessibility & Reading`, `Privacy & Security`, `Ad & Tracker Blocking`, `Data Clearing`, `Permissions & Site Settings`, `Passwords, Downloads & Storage`, `Advanced`, `Sync & Backup`, `About OBSIDIAN`), showing each category's restrained outlined icon, title, short description, and chevron without rendering internal settings on the main page.
+      - Maintained a clean standalone fallback (`BackHandler`) when `SettingsScreen` is rendered outside `BrowserNavHost`.
+    - **Per-Category Screens & Type-Safe Routing (`SettingsCategoryScreen.kt`, `SettingsPlatformHelpers.kt`, `BrowserNavHost.kt`, `BrowserComponents.kt`):**
+      - Added `@Serializable data class SettingsCategoryRoute(val categoryId: String)` to `BrowserNavHost` with consistent horizontal slide+fade transitions and back-stack return to `SettingsRoute`.
+      - Built `SettingsCategoryScreen` displaying a back arrow and the category title (`header_title`) in `BrowserTopHeader`, rendering only the settings or honest local status rows belonging to the active category while preserving all existing DataStore keys, defaults, callbacks, dialogs (`SearchEnginePickerDialog`, `WebRtcPolicyPickerDialog`, `BurnConfirmDialog`, `OpenSourceNoticesDialog`), and nested subpage routes (`AdBlockSettingsRoute`, `FilterListsRoute`, `DataClearingSettingsRoute`, `AutomaticDataClearingRoute`, `DownloadsRoute`).
+    - **Verified Build & Test Results:**
+      - **`:obsidian_core:testDebugUnitTest` (`--rerun`):** `3` suites, `13` total (`13` passed, `0` failed, `0` errors, `0` skipped).
+      - **`:app:testDebugUnitTest` (`--rerun`, GCS Maven mirror):** `45` suites, `208` total (`177` executed & passed, `0` failed, `0` errors, `31` host-JNI tests skipped via `assumeTrue`), including `P28SettingsRedesignRobolectricTest` (`3/3` passed verifying all 12 categories navigate to dedicated isolated screens with toolbar title & back navigation, subpage routes, and restart persistence), `P27ThemeToggleRobolectricTest` (`4/4`), `P26DataClearingRobolectricTest` (`3/3`), `P12SecurityUiRobolectricTest` (`4/4`), `AdBlockSettingsUiRobolectricTest` (`4/4`), and `P21AntiFingerprintingTest` (`10/10`).
+      - **Physical Device Execution Status:** No `adb` / Android emulator is present in this container (`NO_ADB`).
+
 ## Current Task
-- **P26 Complete:** DuckDuckGo-aligned Data Clearing, clean 2-screen Compose UI, and app-exit / timed automatic lifecycle clearing verified across `:obsidian_core` (`13/13`) and `:app` (`166` passed / `31` host-JNI skipped / `0` failed).
+- **Settings Navigation Correction Complete:** Main `SettingsScreen` renders the 12 agreed clickable categories with short descriptions and navigates via `SettingsCategoryRoute` to dedicated per-category screens with back arrow + category title and full preservation of all existing controls, dialogs, routes, and preferences.
 
 ## Known Issues
 - **Android Device / `adb` Execution Blocked (`NO_ADB`):** No Android emulator or physical device exists in this container, so live WebView `CookieManager`/`WebStorageCompat`/`app_webview` storage deletion and background Doze `WorkManager` timings remain unexecuted on real hardware.

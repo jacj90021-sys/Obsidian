@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
@@ -191,6 +192,9 @@ class AdBlockSettingsUiRobolectricTest {
       }
       composeRule.waitForIdle()
 
+      composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_category_ad_tracker_blocking"))
+      composeRule.onNodeWithTag("settings_category_ad_tracker_blocking").assertIsDisplayed().performClick()
+      composeRule.waitForIdle()
       composeRule.onNodeWithTag("settings_adblock_row").assertIsDisplayed().performClick()
       assertEquals(1, navClicks.get())
     } finally {
@@ -374,7 +378,7 @@ class AdBlockSettingsUiRobolectricTest {
       // Open overflow menu -> verify current site protection status row is visible
       composeRule.onNodeWithTag("overflow_menu_button").performClick()
       composeRule.waitForIdle()
-      composeRule.onNodeWithTag("menu_site_protection").assertIsDisplayed().performClick()
+      composeRule.onNodeWithTag("menu_site_protection").performScrollTo().assertIsDisplayed().performClick()
       composeRule.waitForIdle()
 
       // Dialog displays normalized hostname (in addition to address bar) and Protected state -> 1-tap toggle pauses protection
@@ -384,10 +388,10 @@ class AdBlockSettingsUiRobolectricTest {
       composeRule.waitForIdle()
       assertFalse(harness.runtime.isProtectionEnabledForUrl("https://m.example.com/article"))
 
-      // Re-open via bottom menu sheet and restore protection cleanly
-      composeRule.onNodeWithTag("bottom_menu_button").performClick()
+      // Re-open via overflow menu Site controls and restore protection cleanly
+      composeRule.onNodeWithTag("overflow_menu_button").performClick()
       composeRule.waitForIdle()
-      composeRule.onNodeWithTag("sheet_site_protection_row").assertIsDisplayed().performClick()
+      composeRule.onNodeWithTag("menu_site_protection").performScrollTo().assertIsDisplayed().performClick()
       composeRule.waitForIdle()
       composeRule.onNodeWithTag("site_protection_toggle_button").performClick()
       composeRule.waitForIdle()

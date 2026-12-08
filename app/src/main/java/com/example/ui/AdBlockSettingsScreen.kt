@@ -1,7 +1,6 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Shield
@@ -34,7 +32,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,10 +55,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.SiteProtectionPolicyEntity
@@ -69,6 +68,8 @@ import com.example.engine.adblock.EngineRuleSource
 import com.example.engine.adblock.ProtectionDisableReason
 import com.example.ui.components.BrowserTopHeader
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.SettingsGroupDivider
+import com.example.ui.components.SettingsNavigationRow
 import com.example.ui.theme.BrowserColors
 import com.example.ui.theme.BrowserDimensions
 import com.example.ui.theme.BrowserTypography
@@ -106,33 +107,59 @@ fun AdBlockSettingsScreen(
             .fillMaxSize()
             .navigationBarsPadding()
             .testTag("adblock_settings_list"),
-        contentPadding = PaddingValues(BrowserDimensions.ScreenHorizontalPadding),
-        verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space16),
+        contentPadding = PaddingValues(bottom = BrowserDimensions.Space24),
       ) {
-        item {
-          GlobalProtectionCard(
+        item(key = "global_protection") {
+          GlobalProtectionSection(
             uiState = uiState,
             onToggleGlobal = viewModel::setGlobalAdBlockEnabled,
           )
         }
 
-        item {
-          FilterListsEntryCard(
-            adBlock = adBlock,
+        item(key = "divider_lists") { SettingsGroupDivider() }
+
+        item(key = "filter_lists_entry") {
+          val subtitle =
+            when {
+              adBlock.isRefreshing -> stringResource(R.string.adblock_refreshing_lists)
+              adBlock.filterLists.isEmpty() -> stringResource(R.string.adblock_manage_lists)
+              else ->
+                "${adBlock.enabledListCount} of ${adBlock.filterLists.size} enabled · Updated ${formatSyncTimestamp(adBlock.lastSuccessfulUpdateAt)}"
+            }
+          SettingsNavigationRow(
+            icon = Icons.Outlined.FilterList,
+            title = stringResource(R.string.adblock_filter_lists_title),
+            subtitle = subtitle,
             onClick = onNavigateToFilterLists,
+            modifier = Modifier.testTag("adblock_manage_lists_card"),
           )
         }
 
-        item {
+        item(key = "divider_exceptions") { SettingsGroupDivider() }
+
+        item(key = "exceptions_header") {
           val adBlockExceptions = adBlock.siteExceptions.filter { !it.protectionEnabled }
           Row(
-            modifier = Modifier.fillMaxWidth().testTag("adblock_site_exceptions_header"),
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(
+                  start = BrowserDimensions.ScreenHorizontalPadding,
+                  end = BrowserDimensions.Space8,
+                  top = 10.dp,
+                  bottom = 4.dp,
+                )
+                .testTag("adblock_site_exceptions_header"),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Column(modifier = Modifier.weight(1f)) {
               Text(
                 text = stringResource(R.string.adblock_site_exceptions_title),
-                style = BrowserTypography.SectionTitle,
+                style =
+                  BrowserTypography.Secondary.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.2.sp,
+                  ),
                 color = BrowserColors.AccentPrimary,
               )
               Spacer(modifier = Modifier.height(2.dp))
@@ -180,12 +207,12 @@ fun AdBlockSettingsScreen(
 
         val adBlockExceptions = adBlock.siteExceptions.filter { !it.protectionEnabled }
         if (adBlockExceptions.isEmpty()) {
-          item {
-            Surface(
-              modifier = Modifier.fillMaxWidth().testTag("site_exceptions_empty_state"),
-              shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-              color = BrowserColors.SurfacePrimary,
-              border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
+          item(key = "exceptions_empty") {
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(horizontal = BrowserDimensions.ScreenHorizontalPadding)
+                  .testTag("site_exceptions_empty_state"),
             ) {
               EmptyStateView(
                 icon = Icons.Outlined.Public,
@@ -272,7 +299,7 @@ fun AdBlockSettingsScreen(
 }
 
 @Composable
-private fun GlobalProtectionCard(
+private fun GlobalProtectionSection(
   uiState: BrowserUiState,
   onToggleGlobal: (Boolean) -> Unit,
 ) {
@@ -283,85 +310,79 @@ private fun GlobalProtectionCard(
     else stringResource(R.string.adblock_status_paused)
   val statusColor = if (isEnabled) BrowserColors.SecureGreen else BrowserColors.FlameAccent
 
-  Surface(
-    modifier = Modifier.fillMaxWidth().testTag("adblock_global_card"),
-    shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-    color = BrowserColors.SurfacePrimary,
-    border =
-      BorderStroke(
-        BrowserDimensions.BorderWidth,
-        if (isEnabled) BrowserColors.BorderSubtle else BrowserColors.FlameAccent.copy(alpha = 0.6f),
-      ),
+  Column(
+    modifier =
+      Modifier.fillMaxWidth()
+        .padding(
+          horizontal = BrowserDimensions.ScreenHorizontalPadding,
+          vertical = BrowserDimensions.Space12,
+        )
+        .testTag("adblock_global_card"),
+    verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space12),
   ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(BrowserDimensions.Space16),
-      verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space12),
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Surface(
-          modifier = Modifier.size(40.dp),
-          shape = RoundedCornerShape(12.dp),
-          color = if (isEnabled) BrowserColors.AccentContainer else BrowserColors.FlameContainer,
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = if (isEnabled) Icons.Rounded.Shield else Icons.Outlined.Shield,
-              contentDescription = null,
-              tint = statusColor,
-              modifier = Modifier.size(22.dp),
-            )
-          }
-        }
-        Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = stringResource(R.string.adblock_global_title),
-            style = BrowserTypography.SectionTitle,
-            color = BrowserColors.TextPrimary,
-          )
-          Spacer(modifier = Modifier.height(2.dp))
-          StatusBadge(
-            text = statusText,
-            color = statusColor,
-            modifier = Modifier.testTag("adblock_global_status_badge"),
-          )
-        }
-        Spacer(modifier = Modifier.width(BrowserDimensions.Space8))
-        Switch(
-          checked = isEnabled,
-          onCheckedChange = onToggleGlobal,
-          modifier =
-            Modifier.minimumInteractiveComponentSize()
-              .semantics { stateDescription = statusText }
-              .testTag("adblock_global_switch"),
-          colors =
-            SwitchDefaults.colors(
-              checkedThumbColor = BrowserColors.BackgroundPrimary,
-              checkedTrackColor = BrowserColors.AccentPrimary,
-              uncheckedThumbColor = BrowserColors.TextSecondary,
-              uncheckedTrackColor = BrowserColors.SurfaceElevated,
-              uncheckedBorderColor = BrowserColors.BorderSubtle,
-            ),
+      Icon(
+        imageVector = if (isEnabled) Icons.Rounded.Shield else Icons.Outlined.Shield,
+        contentDescription = null,
+        tint = statusColor,
+        modifier = Modifier.size(22.dp),
+      )
+      Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = stringResource(R.string.adblock_global_title),
+          style = BrowserTypography.Body,
+          color = BrowserColors.TextPrimary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        StatusBadge(
+          text = statusText,
+          color = statusColor,
+          modifier = Modifier.testTag("adblock_global_status_badge"),
         )
       }
-
-      Text(
-        text =
-          stringResource(
-            if (isEnabled) R.string.adblock_global_desc_enabled
-            else R.string.adblock_global_desc_disabled
+      Spacer(modifier = Modifier.width(BrowserDimensions.Space8))
+      Switch(
+        checked = isEnabled,
+        onCheckedChange = onToggleGlobal,
+        modifier =
+          Modifier.minimumInteractiveComponentSize()
+            .semantics { stateDescription = statusText }
+            .testTag("adblock_global_switch"),
+        colors =
+          SwitchDefaults.colors(
+            checkedThumbColor = BrowserColors.BackgroundPrimary,
+            checkedTrackColor = BrowserColors.AccentPrimary,
+            uncheckedThumbColor = BrowserColors.TextSecondary,
+            uncheckedTrackColor = BrowserColors.SurfaceElevated,
+            uncheckedBorderColor = BrowserColors.BorderSubtle,
           ),
-        style = BrowserTypography.Secondary,
-        color = BrowserColors.TextSecondary,
-        modifier = Modifier.testTag("adblock_global_explanation"),
       )
+    }
 
-      HorizontalDivider(color = BrowserColors.BorderSubtle)
+    Text(
+      text =
+        stringResource(
+          if (isEnabled) R.string.adblock_global_desc_enabled
+          else R.string.adblock_global_desc_disabled
+        ),
+      style = BrowserTypography.Secondary,
+      color = BrowserColors.TextSecondary,
+      modifier = Modifier.testTag("adblock_global_explanation"),
+    )
 
-      Column(verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8)) {
+    Surface(
+      modifier = Modifier.fillMaxWidth(),
+      shape = RoundedCornerShape(12.dp),
+      color = BrowserColors.SurfacePrimary,
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(BrowserDimensions.Space12),
+        verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
+      ) {
         val currentHost = uiState.currentSiteHost
         if (currentHost != null) {
           val siteStatus = uiState.currentSiteProtection
@@ -439,123 +460,60 @@ private fun GlobalProtectionCard(
 }
 
 @Composable
-private fun FilterListsEntryCard(
-  adBlock: AdBlockUiState,
-  onClick: () -> Unit,
-) {
-  val subtitle =
-    when {
-      adBlock.isRefreshing -> stringResource(R.string.adblock_refreshing_lists)
-      adBlock.filterLists.isEmpty() -> stringResource(R.string.adblock_manage_lists)
-      else ->
-        "${adBlock.enabledListCount} of ${adBlock.filterLists.size} enabled · Updated ${formatSyncTimestamp(adBlock.lastSuccessfulUpdateAt)}"
-    }
-
-  Surface(
-    onClick = onClick,
-    modifier =
-      Modifier.fillMaxWidth()
-        .heightIn(min = 64.dp)
-        .testTag("adblock_manage_lists_card"),
-    shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-    color = BrowserColors.SurfacePrimary,
-    border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(BrowserDimensions.Space16),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Icon(
-        imageVector = Icons.Outlined.FilterList,
-        contentDescription = null,
-        tint = BrowserColors.AccentPrimary,
-        modifier = Modifier.size(22.dp),
-      )
-      Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = stringResource(R.string.adblock_filter_lists_title),
-          style = BrowserTypography.SectionTitle,
-          color = BrowserColors.TextPrimary,
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-          text = subtitle,
-          style = BrowserTypography.Secondary,
-          color = BrowserColors.TextSecondary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-      Icon(
-        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-        contentDescription = stringResource(R.string.adblock_manage_lists),
-        tint = BrowserColors.TextSecondary,
-      )
-    }
-  }
-}
-
-@Composable
 private fun SiteExceptionRow(
   policy: SiteProtectionPolicyEntity,
   globalEnabled: Boolean,
   onRemove: () -> Unit,
 ) {
-  Surface(
+  Row(
     modifier =
       Modifier.fillMaxWidth()
+        .heightIn(min = 52.dp)
+        .padding(
+          start = BrowserDimensions.ScreenHorizontalPadding,
+          end = BrowserDimensions.Space8,
+          top = BrowserDimensions.Space8,
+          bottom = BrowserDimensions.Space8,
+        )
         .testTag("site_exception_row_${policy.hostname}"),
-    shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-    color = BrowserColors.SurfacePrimary,
-    border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Row(
+    Icon(
+      imageVector = Icons.Outlined.Public,
+      contentDescription = null,
+      tint = BrowserColors.FlameAccent,
+      modifier = Modifier.size(20.dp),
+    )
+    Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = policy.hostname,
+        style = BrowserTypography.Body,
+        color = BrowserColors.TextPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        text =
+          if (globalEnabled) stringResource(R.string.adblock_includes_subdomains)
+          else "${stringResource(R.string.adblock_includes_subdomains)} · ${stringResource(R.string.adblock_status_globally_paused)}",
+        style = BrowserTypography.Secondary,
+        color = BrowserColors.TextSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    IconButton(
+      onClick = onRemove,
       modifier =
-        Modifier.fillMaxWidth()
-          .heightIn(min = 56.dp)
-          .padding(start = BrowserDimensions.Space16, end = BrowserDimensions.Space8),
-      verticalAlignment = Alignment.CenterVertically,
+        Modifier.minimumInteractiveComponentSize()
+          .testTag("remove_site_exception_${policy.hostname}"),
     ) {
       Icon(
-        imageVector = Icons.Outlined.Public,
-        contentDescription = null,
-        tint = BrowserColors.FlameAccent,
-        modifier = Modifier.size(20.dp),
+        imageVector = Icons.Rounded.Close,
+        contentDescription = stringResource(R.string.cd_remove_site_exception),
+        tint = BrowserColors.TextSecondary,
       )
-      Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
-      Column(
-        modifier = Modifier.weight(1f).padding(vertical = BrowserDimensions.Space12),
-      ) {
-        Text(
-          text = policy.hostname,
-          style = BrowserTypography.Body,
-          color = BrowserColors.TextPrimary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          text =
-            if (globalEnabled) stringResource(R.string.adblock_includes_subdomains)
-            else "${stringResource(R.string.adblock_includes_subdomains)} · ${stringResource(R.string.adblock_status_globally_paused)}",
-          style = BrowserTypography.Secondary,
-          color = BrowserColors.TextSecondary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-      IconButton(
-        onClick = onRemove,
-        modifier =
-          Modifier.minimumInteractiveComponentSize()
-            .testTag("remove_site_exception_${policy.hostname}"),
-      ) {
-        Icon(
-          imageVector = Icons.Rounded.Close,
-          contentDescription = stringResource(R.string.cd_remove_site_exception),
-          tint = BrowserColors.TextSecondary,
-        )
-      }
     }
   }
 }
@@ -671,7 +629,7 @@ internal fun StatusBadge(
     modifier = modifier.semantics(mergeDescendants = true) {},
     shape = RoundedCornerShape(BrowserDimensions.ChipRadius),
     color = color.copy(alpha = 0.14f),
-    border = BorderStroke(BrowserDimensions.BorderWidth, color.copy(alpha = 0.4f)),
+    border = BorderStroke(BrowserDimensions.BorderWidth, color.copy(alpha = 0.35f)),
   ) {
     Text(
       text = text,

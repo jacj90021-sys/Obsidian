@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -46,7 +47,7 @@ enum class SearchEngine(
 data class BrowserSettings(
   val searchEngine: SearchEngine = SearchEngine.GOOGLE,
   val javaScriptEnabled: Boolean = true,
-  val darkWebContent: Boolean = true,
+  val darkWebContent: Boolean = false,
   val blockPopups: Boolean = true,
   val desktopModeDefault: Boolean = false,
   val hasSeededShortcuts: Boolean = false,
@@ -66,6 +67,7 @@ data class BrowserSettings(
   val autoClearEnabled: Boolean = false,
   val autoClearCategories: Set<DataClearCategory> = DataClearingPresets.DEFAULT_AUTO_CLEAR_CATEGORIES,
   val autoClearWhen: DataClearWhenOption = DataClearWhenOption.APP_EXIT_ONLY,
+  val homeShortcutPage: Int = 0,
 ) {
   fun toFingerprintProtectionSettings(): FingerprintProtectionSettings =
     FingerprintProtectionSettings(
@@ -110,6 +112,7 @@ class BrowserPreferences(private val context: Context) {
     val APP_BACKGROUNDED_ELAPSED_MS = longPreferencesKey("app_backgrounded_elapsed_ms")
     val LAST_EXECUTED_CLEAR_WORKER_ID = stringPreferencesKey("last_executed_clear_worker_id")
     val PENDING_AUTO_CLEAR_NOTICE = stringPreferencesKey("pending_auto_clear_notice")
+    val HOME_SHORTCUT_PAGE = intPreferencesKey("home_shortcut_page")
   }
 
   val settingsFlow: Flow<BrowserSettings> =
@@ -149,7 +152,7 @@ class BrowserPreferences(private val context: Context) {
       BrowserSettings(
         searchEngine = searchEngine,
         javaScriptEnabled = prefs[Keys.JAVASCRIPT_ENABLED] ?: true,
-        darkWebContent = prefs[Keys.DARK_WEB_CONTENT] ?: true,
+        darkWebContent = prefs[Keys.DARK_WEB_CONTENT] ?: false,
         blockPopups = prefs[Keys.BLOCK_POPUPS] ?: true,
         desktopModeDefault = prefs[Keys.DESKTOP_MODE_DEFAULT] ?: false,
         hasSeededShortcuts = prefs[Keys.HAS_SEEDED_SHORTCUTS] ?: false,
@@ -169,6 +172,7 @@ class BrowserPreferences(private val context: Context) {
         autoClearEnabled = prefs[Keys.AUTO_CLEAR_ENABLED] ?: false,
         autoClearCategories = autoCategories,
         autoClearWhen = autoClearWhen,
+        homeShortcutPage = (prefs[Keys.HOME_SHORTCUT_PAGE] ?: 0).coerceAtLeast(0),
       )
     }
 
@@ -318,6 +322,10 @@ class BrowserPreferences(private val context: Context) {
       prefs.remove(Keys.PENDING_AUTO_CLEAR_NOTICE)
     }
     return consumed
+  }
+
+  suspend fun setHomeShortcutPage(page: Int) {
+    dataStore.edit { it[Keys.HOME_SHORTCUT_PAGE] = page.coerceAtLeast(0) }
   }
 
   @VisibleForTesting
