@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,11 +20,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,18 +54,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import com.example.data.QuickAccessKind
+import com.example.data.QuickAccessShortcut
 import com.example.data.ShortcutEntity
 import com.example.ui.ShortcutPagination
 import com.example.ui.theme.BrowserColors
 import com.example.ui.theme.BrowserDimensions
 import com.example.ui.theme.BrowserTypography
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Composable
 fun ShortcutPageIndicator(
@@ -118,11 +114,8 @@ fun ShortcutPageIndicator(
   ) {
     Row(
       modifier =
-        Modifier.offset {
-          IntOffset(
-            x = ((dotWindow.startIndex - animatedWindowStart) * slotWidthPx).roundToInt(),
-            y = 0,
-          )
+        Modifier.graphicsLayer {
+          translationX = (dotWindow.startIndex - animatedWindowStart) * slotWidthPx
         },
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -285,33 +278,33 @@ fun ShortcutOptionsDialog(
           Spacer(modifier = Modifier.height(BrowserDimensions.Space12))
           HorizontalDivider(color = BrowserColors.BorderSubtle)
           ShortcutDialogActionRow(
-            icon = Icons.AutoMirrored.Outlined.OpenInNew,
+            icon = Icons.AutoMirrored.Rounded.OpenInNew,
             label = stringResource(R.string.open_in_new_tab),
             testTag = "shortcut_option_open_new_tab",
             onClick = onOpenInNewTab,
           )
           ShortcutDialogActionRow(
-            icon = Icons.Outlined.Edit,
+            icon = Icons.Rounded.Edit,
             label = stringResource(R.string.edit_shortcut),
             testTag = "shortcut_option_edit",
             onClick = { isEditing = true },
           )
           ShortcutDialogActionRow(
-            icon = Icons.AutoMirrored.Outlined.ArrowBack,
+            icon = ObsidianIcons.ArrowBack,
             label = stringResource(R.string.shortcut_move_earlier),
             testTag = "shortcut_option_move_earlier",
             enabled = canMoveEarlier,
             onClick = onMoveEarlier,
           )
           ShortcutDialogActionRow(
-            icon = Icons.AutoMirrored.Outlined.ArrowForward,
+            icon = ObsidianIcons.ArrowForward,
             label = stringResource(R.string.shortcut_move_later),
             testTag = "shortcut_option_move_later",
             enabled = canMoveLater,
             onClick = onMoveLater,
           )
           ShortcutDialogActionRow(
-            icon = Icons.Outlined.DeleteOutline,
+            icon = ObsidianIcons.Delete,
             label = stringResource(R.string.remove),
             tint = BrowserColors.DangerRed,
             testTag = "shortcut_option_remove",
@@ -385,7 +378,7 @@ private fun ShortcutDialogActionRow(
       imageVector = icon,
       contentDescription = null,
       tint = effectiveTint,
-      modifier = Modifier.size(20.dp),
+      modifier = Modifier.size(22.dp),
     )
     Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
     Text(
@@ -394,4 +387,85 @@ private fun ShortcutDialogActionRow(
       color = effectiveTint,
     )
   }
+}
+
+@Composable
+fun QuickAccessOptionsDialog(
+  shortcut: QuickAccessShortcut,
+  canMoveEarlier: Boolean,
+  canMoveLater: Boolean,
+  onDismiss: () -> Unit,
+  onMoveEarlier: () -> Unit,
+  onMoveLater: () -> Unit,
+  onDelete: () -> Unit,
+) {
+  val displayTitle =
+    when (shortcut.kind) {
+      QuickAccessKind.BOOKMARKS -> stringResource(R.string.bookmarks)
+      QuickAccessKind.HISTORY -> stringResource(R.string.history)
+      QuickAccessKind.DOWNLOADS -> stringResource(R.string.downloads)
+      QuickAccessKind.WEBSITE -> shortcut.title
+    }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+    containerColor = BrowserColors.SurfacePrimary,
+    shape = RoundedCornerShape(BrowserDimensions.DialogRadius),
+    modifier =
+      Modifier.fillMaxWidth()
+        .padding(horizontal = BrowserDimensions.Space24)
+        .widthIn(max = 400.dp)
+        .testTag("quick_access_options_dialog"),
+    title = {
+      Text(
+        text = displayTitle,
+        style = BrowserTypography.ScreenTitle,
+        color = BrowserColors.TextPrimary,
+      )
+    },
+    text = {
+      Column(modifier = Modifier.fillMaxWidth()) {
+        if (shortcut.kind == QuickAccessKind.WEBSITE && shortcut.target.isNotBlank()) {
+          Text(
+            text = shortcut.target,
+            style = BrowserTypography.Secondary,
+            color = BrowserColors.TextSecondary,
+          )
+          Spacer(modifier = Modifier.height(BrowserDimensions.Space12))
+        }
+        HorizontalDivider(color = BrowserColors.BorderSubtle)
+        ShortcutDialogActionRow(
+          icon = ObsidianIcons.ArrowBack,
+          label = stringResource(R.string.shortcut_move_earlier),
+          testTag = "quick_access_option_move_earlier",
+          enabled = canMoveEarlier,
+          onClick = onMoveEarlier,
+        )
+        ShortcutDialogActionRow(
+          icon = ObsidianIcons.ArrowForward,
+          label = stringResource(R.string.shortcut_move_later),
+          testTag = "quick_access_option_move_later",
+          enabled = canMoveLater,
+          onClick = onMoveLater,
+        )
+        ShortcutDialogActionRow(
+          icon = ObsidianIcons.Delete,
+          label = stringResource(R.string.remove),
+          tint = BrowserColors.DangerRed,
+          testTag = "quick_access_option_remove",
+          onClick = onDelete,
+        )
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = onDismiss) {
+        Text(
+          text = stringResource(R.string.cancel),
+          style = BrowserTypography.ButtonLabel,
+          color = BrowserColors.TextSecondary,
+        )
+      }
+    },
+  )
 }

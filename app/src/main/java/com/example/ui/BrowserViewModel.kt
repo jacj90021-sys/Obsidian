@@ -12,6 +12,7 @@ import com.example.data.BrowserRepository
 import com.example.data.BrowserSettings
 import com.example.data.DataClearCategory
 import com.example.data.DataClearResult
+import com.example.data.DataClearScreenOffOption
 import com.example.data.DataClearTrigger
 import com.example.data.DataClearWhenOption
 import com.example.data.DataClearingPresets
@@ -123,6 +124,7 @@ data class BrowserUiState(
   val findQuery: String = "",
   val findActiveMatch: Int = 0,
   val findTotalMatches: Int = 0,
+  val pageZoomVisible: Boolean = false,
   val statusMessage: String? = null,
   val isSafeBrowsingSupported: Boolean = false,
   val isMultiProfileSupported: Boolean = false,
@@ -248,11 +250,15 @@ class BrowserViewModel(
     )
   val uiState: StateFlow<BrowserUiState> = _uiState.asStateFlow()
 
+  private val _tabThumbnails = MutableStateFlow<Map<String, android.graphics.Bitmap>>(emptyMap())
+  val tabThumbnails: StateFlow<Map<String, android.graphics.Bitmap>> = _tabThumbnails.asStateFlow()
+
   var pendingFileChooserCallback: ValueCallback<Array<Uri>>? = null
     private set
 
   @Volatile private var tabsMutatedBeforeRestore = false
   private val clearEpoch = AtomicLong(0L)
+  private val isInitialClearPending = MutableStateFlow(automaticDataClearingManager != null)
   @Volatile private var fallbackCoordinator: DataClearingCoordinator? = null
   private var homeShortcutPageSaveJob: Job? = null
   @Volatile private var pendingShortcutPage: Int? = null
@@ -261,13 +267,14 @@ class BrowserViewModel(
 
   init {
     viewModelScope.launch {
-      automaticDataClearingManager?.awaitPendingForegroundClear()
-      repository.ensureDefaultShortcuts()
-      filterListManager?.ensureCatalogSeeded()
-      restoreTabs()
-      val pendingAutoNotice = withContext(ioDispatcher) { repository.consumePendingAutoClearNotice() }
-      if (!pendingAutoNotice.isNullOrBlank()) {
-        showStatus(pendingAutoNotice)
+      try {
+        automaticDataClearingManager?.awaitPendingForegroundClear()
+        withContext(ioDispatcher) { repository.consumePendingAutoClearNotice() }
+        repository.ensureDefaultShortcuts()
+        filterListManager?.ensureCatalogSeeded()
+        restoreTabs()
+      } finally {
+        isInitialClearPending.value = false
       }
     }
 
@@ -283,14 +290,14 @@ class BrowserViewModel(
         coordinator.clearingEvents.collect { result ->
           if (
             result.trigger == DataClearTrigger.AUTOMATIC_APP_EXIT ||
-              result.trigger == DataClearTrigger.AUTOMATIC_BACKGROUND
+              result.trigger == DataClearTrigger.AUTOMATIC_BACKGROUND ||
+              result.trigger == DataClearTrigger.AUTOMATIC_SCREEN_OFF
           ) {
             applyTabResetAfterExternalClear(result.succeededCategories)
             withContext(ioDispatcher) { repository.consumePendingAutoClearNotice() }
             _uiState.update { state ->
               state.copy(
                 dataClearing = state.dataClearing.copy(lastResult = result),
-                statusMessage = result.formatUserMessage(),
               )
             }
           }
@@ -299,15 +306,31 @@ class BrowserViewModel(
     }
 
     viewModelScope.launch {
+      val autoClearRunningFlow =
+        automaticDataClearingManager?.isAutoClearRunning ?: flowOf(false)
+      val coordinatorClearingFlow =
+        dataClearingCoordinator?.isClearing ?: flowOf(false)
+      val hideHistoryDuringClearFlow =
+        combine(
+          isInitialClearPending,
+          autoClearRunningFlow,
+          coordinatorClearingFlow,
+        ) { initialPending, autoRunning, coordinatorClearing ->
+          initialPending || autoRunning || coordinatorClearing
+        }
+
       combine(
-        repository.shortcuts,
-        repository.bookmarks,
-        repository.history,
-        repository.downloads,
-        repository.settings,
-      ) { shortcuts, bookmarks, history, downloads, settings ->
-        Quint(shortcuts, bookmarks, history, downloads, settings)
-      }.collect { (shortcuts, bookmarks, history, downloads, settings) ->
+        combine(
+          repository.shortcuts,
+          repository.bookmarks,
+          repository.history,
+          repository.downloads,
+          repository.settings,
+        ) { shortcuts, bookmarks, history, downloads, settings ->
+          Quint(shortcuts, bookmarks, history, downloads, settings)
+        },
+        hideHistoryDuringClearFlow,
+      ) { (shortcuts, bookmarks, history, downloads, settings), hideHistoryDuringClear ->
         val prevVersion = adBlockRuntime?.policyVersion
         adBlockRuntime?.setGlobalEnabled(settings.adBlockEnabled)
         adBlockRuntime?.updateNetworkPrivacySettings(
@@ -332,12 +355,13 @@ class BrowserViewModel(
         val effectiveSettings =
           if (settings.homeShortcutPage == effectiveHomePage) settings
           else settings.copy(homeShortcutPage = effectiveHomePage)
+        val visibleHistory = if (hideHistoryDuringClear) emptyList() else history
         _uiState.update { state ->
           state.copy(
             shortcuts = shortcuts,
             hasLoadedShortcuts = true,
             bookmarks = bookmarks,
-            history = history,
+            history = visibleHistory,
             downloads = downloads,
             settings = effectiveSettings,
             isSafeBrowsingSupported = engineController.isSafeBrowsingFeatureSupported,
@@ -346,7 +370,7 @@ class BrowserViewModel(
             adBlock = buildUpdatedAdBlockState(state.adBlock, globalEnabled = settings.adBlockEnabled),
           )
         }
-      }
+      }.collect {}
     }
 
     dnsPrivacyMonitor?.let { monitor ->
@@ -505,6 +529,7 @@ class BrowserViewModel(
             isLoading = true,
             progress = 10,
             errorMessage = null,
+            rendererCrashCount = 0,
           )
         }
         _uiState.update {
@@ -513,6 +538,7 @@ class BrowserViewModel(
             isEditingAddress = false,
             findInPageVisible = false,
             findQuery = "",
+            pageZoomVisible = false,
             sslWarningsByTab = it.sslWarningsByTab - currentTab.id,
             httpsOnlyWarningsByTab = it.httpsOnlyWarningsByTab - currentTab.id,
             safeBrowsingWarningsByTab = it.safeBrowsingWarningsByTab - currentTab.id,
@@ -614,6 +640,8 @@ class BrowserViewModel(
       }
     }
 
+    captureActiveTabThumbnail()
+
     val newTab =
       BrowserTabState(
         id = newTabId,
@@ -632,6 +660,7 @@ class BrowserViewModel(
         addressInput = resolvedUrl ?: "",
         isEditingAddress = false,
         findInPageVisible = false,
+        pageZoomVisible = false,
       )
     }
     markAppUsedAsync()
@@ -649,8 +678,19 @@ class BrowserViewModel(
     }
   }
 
+  fun captureActiveTabThumbnail() {
+    val active = _uiState.value.activeTab
+    if (active.isHomePage) {
+      _tabThumbnails.update { if (active.id in it) it - active.id else it }
+      return
+    }
+    val snapshot = engineController.captureTabThumbnail(active.id) ?: return
+    _tabThumbnails.update { it + (active.id to snapshot) }
+  }
+
   fun selectTab(tabId: String) {
     hideCustomView()
+    captureActiveTabThumbnail()
     val index = _uiState.value.tabs.indexOfFirst { it.id == tabId }
     if (index >= 0) {
       val target = _uiState.value.tabs[index]
@@ -661,6 +701,7 @@ class BrowserViewModel(
           isEditingAddress = false,
           findInPageVisible = false,
           findQuery = "",
+          pageZoomVisible = false,
         )
       }
       persistTabs()
@@ -668,24 +709,30 @@ class BrowserViewModel(
   }
 
   fun closeTab(tabId: String) {
+    closeTabs(setOf(tabId))
+  }
+
+  fun closeTabs(tabIds: Set<String>) {
+    if (tabIds.isEmpty()) return
     tabsMutatedBeforeRestore = true
-    if (_uiState.value.activeTab.id == tabId) {
+    val currentState = _uiState.value
+    if (currentState.activeTab.id in tabIds) {
       hideCustomView()
     }
-    val closingWasPrivate =
-      _uiState.value.tabs.firstOrNull { it.id == tabId }?.isPrivate == true
-    val otherPrivateRemaining =
-      _uiState.value.tabs.any { it.id != tabId && it.isPrivate }
-    engineController.destroyTab(tabId)
-    val clearedPrivateSession = closingWasPrivate && !otherPrivateRemaining
+    val closingAnyPrivate = currentState.tabs.any { it.id in tabIds && it.isPrivate }
+    val otherPrivateRemaining = currentState.tabs.any { it.id !in tabIds && it.isPrivate }
+    tabIds.forEach { engineController.destroyTab(it) }
+    _tabThumbnails.update { it - tabIds }
+    val clearedPrivateSession = closingAnyPrivate && !otherPrivateRemaining
     _uiState.update { state ->
-      val nextSsl = state.sslWarningsByTab - tabId
-      val nextHttpsOnly = state.httpsOnlyWarningsByTab - tabId
-      val nextSafeBrowsing = state.safeBrowsingWarningsByTab - tabId
+      val nextSsl = state.sslWarningsByTab - tabIds
+      val nextHttpsOnly = state.httpsOnlyWarningsByTab - tabIds
+      val nextSafeBrowsing = state.safeBrowsingWarningsByTab - tabIds
       val nextStatus =
         if (clearedPrivateSession) "Private browsing data cleared"
         else state.statusMessage
-      if (state.tabs.size <= 1) {
+      val remaining = state.tabs.filterNot { it.id in tabIds }
+      if (remaining.isEmpty()) {
         val freshTab = BrowserTabState(desktopMode = state.settings.desktopModeDefault)
         state.copy(
           tabs = listOf(freshTab),
@@ -693,21 +740,17 @@ class BrowserViewModel(
           addressInput = "",
           isEditingAddress = false,
           findInPageVisible = false,
+          pageZoomVisible = false,
           sslWarningsByTab = emptyMap(),
           httpsOnlyWarningsByTab = emptyMap(),
           safeBrowsingWarningsByTab = emptyMap(),
           statusMessage = nextStatus,
         )
       } else {
-        val removedIndex = state.tabs.indexOfFirst { it.id == tabId }
-        val remaining = state.tabs.filterNot { it.id == tabId }
+        val prevActiveId = state.activeTab.id
         val nextIndex =
-          when {
-            removedIndex < 0 -> state.activeTabIndex.coerceIn(remaining.indices)
-            state.activeTabIndex >= remaining.size -> remaining.lastIndex
-            removedIndex < state.activeTabIndex -> (state.activeTabIndex - 1).coerceAtLeast(0)
-            else -> state.activeTabIndex
-          }
+          remaining.indexOfFirst { it.id == prevActiveId }.takeIf { it >= 0 }
+            ?: state.activeTabIndex.coerceIn(remaining.indices)
         val nextActive = remaining[nextIndex]
         state.copy(
           tabs = remaining,
@@ -715,6 +758,7 @@ class BrowserViewModel(
           addressInput = nextActive.url ?: "",
           isEditingAddress = false,
           findInPageVisible = false,
+          pageZoomVisible = false,
           sslWarningsByTab = nextSsl,
           httpsOnlyWarningsByTab = nextHttpsOnly,
           safeBrowsingWarningsByTab = nextSafeBrowsing,
@@ -725,10 +769,18 @@ class BrowserViewModel(
     persistTabs()
   }
 
+  fun closeAllTabsInMode(isPrivate: Boolean) {
+    val idsToClose = _uiState.value.tabs.filter { it.isPrivate == isPrivate }.map { it.id }.toSet()
+    if (idsToClose.isNotEmpty()) {
+      closeTabs(idsToClose)
+    }
+  }
+
   fun closeAllTabs() {
     tabsMutatedBeforeRestore = true
     hideCustomView()
     _uiState.value.tabs.forEach { engineController.destroyTab(it.id) }
+    _tabThumbnails.value = emptyMap()
     val fresh = BrowserTabState(desktopMode = _uiState.value.settings.desktopModeDefault)
     _uiState.update {
       it.copy(
@@ -737,6 +789,7 @@ class BrowserViewModel(
         addressInput = "",
         isEditingAddress = false,
         findInPageVisible = false,
+        pageZoomVisible = false,
         sslWarningsByTab = emptyMap(),
         httpsOnlyWarningsByTab = emptyMap(),
         safeBrowsingWarningsByTab = emptyMap(),
@@ -750,7 +803,8 @@ class BrowserViewModel(
     val active = _uiState.value.activeTab
     engineController.stopLoading(active.id)
     engineController.clearFindMatches(active.id)
-    engineController.clearTabContext(active.id)
+    engineController.resetTabToHome(active.id)
+    _tabThumbnails.update { it - active.id }
     updateTab(active.id) {
       it.copy(
         title = "Home",
@@ -759,6 +813,7 @@ class BrowserViewModel(
         progress = 0,
         canGoBack = false,
         canGoForward = false,
+        webViewGeneration = it.webViewGeneration + 1,
         errorMessage = null,
       )
     }
@@ -768,6 +823,7 @@ class BrowserViewModel(
         isEditingAddress = false,
         findInPageVisible = false,
         findQuery = "",
+        pageZoomVisible = false,
         sslWarningsByTab = it.sslWarningsByTab - active.id,
         httpsOnlyWarningsByTab = it.httpsOnlyWarningsByTab - active.id,
         safeBrowsingWarningsByTab = it.safeBrowsingWarningsByTab - active.id,
@@ -841,19 +897,38 @@ class BrowserViewModel(
     }
   }
 
-  fun goBack(): Boolean {
+  fun goBack(dismissEditingOnly: Boolean = true): Boolean {
     val state = _uiState.value
     if (state.isEditingAddress) {
       onAddressFocusChanged(false)
-      return true
+      if (dismissEditingOnly) {
+        return true
+      }
+    }
+    if (state.pageZoomVisible) {
+      closePageZoom()
+      if (dismissEditingOnly) {
+        return true
+      }
     }
     if (state.findInPageVisible) {
       closeFindInPage()
-      return true
+      if (dismissEditingOnly) {
+        return true
+      }
     }
     val active = state.activeTab
     if (active.isHomePage) return false
     if (engineController.goBack(active.id)) {
+      if (active.errorMessage != null) {
+        updateTab(active.id) {
+          it.copy(
+            errorMessage = null,
+            isLoading = true,
+            progress = 10,
+          )
+        }
+      }
       return true
     }
     navigateHome()
@@ -881,11 +956,14 @@ class BrowserViewModel(
           errorMessage = null,
           isLoading = true,
           progress = 10,
+          rendererCrashCount = 0,
           webViewGeneration = it.webViewGeneration + 1,
         )
       }
     } else {
-      updateTab(active.id) { it.copy(errorMessage = null, isLoading = true, progress = 10) }
+      updateTab(active.id) {
+        it.copy(errorMessage = null, isLoading = true, progress = 10, rendererCrashCount = 0)
+      }
       engineController.reload(active.id)
     }
   }
@@ -893,10 +971,14 @@ class BrowserViewModel(
   fun toggleDesktopMode() {
     val active = _uiState.value.activeTab
     val nextDesktop = !active.desktopMode
+    val currentSettings = _uiState.value.settings
     updateTab(active.id) { it.copy(desktopMode = nextDesktop) }
-    if (!active.isHomePage) {
-      engineController.reload(active.id)
-    }
+    engineController.setDesktopMode(
+      tabId = active.id,
+      settings = currentSettings,
+      enabled = nextDesktop,
+      reloadIfLoaded = !active.isHomePage,
+    )
     showStatus(if (nextDesktop) "Desktop site enabled" else "Mobile site enabled")
   }
 
@@ -995,6 +1077,29 @@ class BrowserViewModel(
       if (_uiState.value.settings.homeShortcutPage > maxPage) {
         setHomeShortcutPageInternal(maxPage)
       }
+      showStatus("Shortcut removed")
+    }
+  }
+
+  fun addQuickAccessShortcut(title: String, url: String) {
+    val cleanTitle = title.trim()
+    val normalized = UrlUtils.normalizeShortcutUrl(url)
+    if (cleanTitle.isBlank() || normalized.isBlank()) return
+    viewModelScope.launch {
+      repository.addQuickAccessShortcut(cleanTitle, normalized)
+      showStatus("Shortcut added")
+    }
+  }
+
+  fun moveQuickAccessShortcut(id: String, delta: Int) {
+    viewModelScope.launch {
+      repository.moveQuickAccessShortcut(id, delta)
+    }
+  }
+
+  fun deleteQuickAccessShortcut(id: String) {
+    viewModelScope.launch {
+      repository.deleteQuickAccessShortcut(id)
       showStatus("Shortcut removed")
     }
   }
@@ -1115,6 +1220,10 @@ class BrowserViewModel(
   }
 
   fun setAutoClearEnabled(enabled: Boolean) {
+    if (!enabled) {
+      automaticDataClearingManager?.cancelScheduledBackgroundClear()
+      automaticDataClearingManager?.cancelScheduledScreenOffClear()
+    }
     viewModelScope.launch(ioDispatcher) {
       repository.setAutoClearEnabled(enabled)
       if (enabled) {
@@ -1209,6 +1318,22 @@ class BrowserViewModel(
     }
   }
 
+  fun setAutoClearScreenOff(option: DataClearScreenOffOption) {
+    if (option == DataClearScreenOffOption.OFF) {
+      automaticDataClearingManager?.cancelScheduledScreenOffClear()
+    }
+    viewModelScope.launch(ioDispatcher) {
+      repository.setAutoClearScreenOff(option)
+      if (option != DataClearScreenOffOption.OFF && _uiState.value.settings.autoClearEnabled) {
+        if (automaticDataClearingManager != null) {
+          automaticDataClearingManager.markAppUsed()
+        } else {
+          repository.setAppUsedSinceLastClear(true)
+        }
+      }
+    }
+  }
+
   private fun isDataClearingActive(): Boolean =
     _uiState.value.dataClearing.isClearing ||
       (dataClearingCoordinator?.isClearing?.value == true) ||
@@ -1255,6 +1380,7 @@ class BrowserViewModel(
   private fun applyTabStateResetForCategories(categories: Set<DataClearCategory>) {
     when {
       DataClearCategory.OPEN_TABS in categories -> {
+        _tabThumbnails.value = emptyMap()
         val fresh = BrowserTabState(desktopMode = _uiState.value.settings.desktopModeDefault)
         _uiState.update { state ->
           state.copy(
@@ -1273,6 +1399,8 @@ class BrowserViewModel(
         }
       }
       DataClearCategory.PRIVATE_SESSION in categories -> {
+        val removedIds = _uiState.value.tabs.filter { it.isPrivate }.map { it.id }.toSet()
+        _tabThumbnails.update { it - removedIds }
         _uiState.update { state ->
           val removedPrivateIds = state.tabs.filter { it.isPrivate }.map { it.id }.toSet()
           if (removedPrivateIds.isEmpty()) return@update state
@@ -1295,6 +1423,7 @@ class BrowserViewModel(
             isEditingAddress = false,
             findInPageVisible = if (activeWasRemoved) false else state.findInPageVisible,
             findQuery = if (activeWasRemoved) "" else state.findQuery,
+            pageZoomVisible = if (activeWasRemoved) false else state.pageZoomVisible,
             sslWarningsByTab = state.sslWarningsByTab - removedPrivateIds,
             httpsOnlyWarningsByTab = state.httpsOnlyWarningsByTab - removedPrivateIds,
             safeBrowsingWarningsByTab = state.safeBrowsingWarningsByTab - removedPrivateIds,
@@ -1307,12 +1436,24 @@ class BrowserViewModel(
   fun openFindInPage() {
     if (_uiState.value.activeTab.isHomePage) return
     _uiState.update {
-      it.copy(findInPageVisible = true, findQuery = "", findActiveMatch = 0, findTotalMatches = 0)
+      it.copy(
+        findInPageVisible = true,
+        findQuery = "",
+        findActiveMatch = 0,
+        findTotalMatches = 0,
+        pageZoomVisible = false,
+      )
     }
   }
 
   fun updateFindQuery(query: String) {
-    _uiState.update { it.copy(findQuery = query) }
+    _uiState.update {
+      it.copy(
+        findQuery = query,
+        findActiveMatch = 0,
+        findTotalMatches = 0,
+      )
+    }
     engineController.findInPage(_uiState.value.activeTab.id, query)
   }
 
@@ -1325,6 +1466,54 @@ class BrowserViewModel(
     _uiState.update {
       it.copy(findInPageVisible = false, findQuery = "", findActiveMatch = 0, findTotalMatches = 0)
     }
+  }
+
+  fun openPageZoom() {
+    val active = _uiState.value.activeTab
+    if (active.isHomePage) {
+      showStatus("Open a web page to zoom")
+      return
+    }
+    val hostZoom = if (active.isPrivate) {
+      active.pageZoomPercent
+    } else {
+      engineController.getPageZoomForHost(active.url)
+    }
+    if (hostZoom != active.pageZoomPercent) {
+      updateTab(active.id) { it.copy(pageZoomPercent = hostZoom) }
+    }
+    _uiState.update {
+      it.copy(
+        pageZoomVisible = true,
+        findInPageVisible = false,
+        findQuery = "",
+        findActiveMatch = 0,
+        findTotalMatches = 0,
+        isEditingAddress = false,
+      )
+    }
+  }
+
+  fun closePageZoom() {
+    _uiState.update { it.copy(pageZoomVisible = false) }
+  }
+
+  fun setPageZoom(percent: Int) {
+    val state = _uiState.value
+    val active = state.activeTab
+    if (active.isHomePage) return
+    val clamped = com.example.engine.PageZoomScriptBuilder.clampZoom(percent)
+    updateTab(active.id) { it.copy(pageZoomPercent = clamped) }
+    engineController.setPageZoom(active.id, clamped, jsEnabled = state.settings.javaScriptEnabled)
+  }
+
+  fun stepPageZoom(increase: Boolean) {
+    val current = _uiState.value.activeTab.pageZoomPercent
+    setPageZoom(com.example.engine.PageZoomScriptBuilder.stepZoom(current, increase))
+  }
+
+  fun resetPageZoom() {
+    setPageZoom(com.example.engine.PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT)
   }
 
   fun setSearchEngine(engine: SearchEngine) {
@@ -1745,7 +1934,14 @@ class BrowserViewModel(
       hideCustomView()
     }
     updateTab(tabId) {
-      it.copy(url = url, isLoading = true, progress = 15, errorMessage = null)
+      val resolvedZoom = if (it.isPrivate) it.pageZoomPercent else engineController.getPageZoomForHost(url)
+      it.copy(
+        url = url,
+        isLoading = true,
+        progress = 15,
+        errorMessage = null,
+        pageZoomPercent = resolvedZoom,
+      )
     }
     _uiState.update { state ->
       val existingSsl = state.sslWarningsByTab[tabId]
@@ -1822,6 +2018,7 @@ class BrowserViewModel(
     if (isDataClearingActive()) return
     val startEpoch = clearEpoch.get()
     updateTab(tabId) {
+      val resolvedZoom = if (it.isPrivate) it.pageZoomPercent else engineController.getPageZoomForHost(url)
       it.copy(
         url = url,
         title = title,
@@ -1829,7 +2026,9 @@ class BrowserViewModel(
         progress = 100,
         canGoBack = canGoBack,
         canGoForward = canGoForward,
+        errorMessage = null,
         rendererCrashCount = 0,
+        pageZoomPercent = resolvedZoom,
       )
     }
     if (_uiState.value.activeTab.id == tabId && !_uiState.value.isEditingAddress) {
@@ -1871,6 +2070,30 @@ class BrowserViewModel(
     updateTab(tabId) { it.copy(canGoBack = canGoBack, canGoForward = canGoForward) }
   }
 
+  override fun onVisitedUrlChanged(
+    tabId: String,
+    url: String,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+  ) {
+    if (isDataClearingActive()) return
+    if (url.isBlank() || url.equals("about:blank", ignoreCase = true)) {
+      onNavigationStateChanged(tabId, canGoBack, canGoForward)
+      return
+    }
+    updateTab(tabId) {
+      it.copy(
+        url = url,
+        canGoBack = canGoBack,
+        canGoForward = canGoForward,
+        errorMessage = null,
+      )
+    }
+    if (_uiState.value.activeTab.id == tabId && !_uiState.value.isEditingAddress) {
+      _uiState.update { it.copy(addressInput = url) }
+    }
+  }
+
   override fun onPageError(tabId: String, errorDescription: String) {
     updateTab(tabId) {
       it.copy(isLoading = false, progress = 0, errorMessage = errorDescription)
@@ -1883,10 +2106,12 @@ class BrowserViewModel(
     }
     updateTab(tabId) { tab ->
       val nextCrashes = tab.rendererCrashCount + 1
-      if (didCrash && nextCrashes >= 2) {
+      if (nextCrashes >= 2 && (didCrash || !tab.isHomePage)) {
         tab.copy(
           isLoading = false,
           progress = 0,
+          canGoBack = false,
+          canGoForward = false,
           rendererCrashCount = nextCrashes,
           webViewGeneration = tab.webViewGeneration + 1,
           errorMessage = "The web page stopped responding. Tap Retry to reload.",
@@ -1895,6 +2120,8 @@ class BrowserViewModel(
         tab.copy(
           isLoading = !tab.isHomePage,
           progress = if (tab.isHomePage) 0 else 10,
+          canGoBack = false,
+          canGoForward = false,
           rendererCrashCount = nextCrashes,
           webViewGeneration = tab.webViewGeneration + 1,
           errorMessage = null,
@@ -1969,8 +2196,12 @@ class BrowserViewModel(
   }
 
   override fun onFindMatchesUpdated(activeIndex: Int, totalMatches: Int) {
-    _uiState.update {
-      it.copy(findActiveMatch = activeIndex, findTotalMatches = totalMatches)
+    _uiState.update { state ->
+      if (!state.findInPageVisible || state.findQuery.isEmpty()) {
+        state
+      } else {
+        state.copy(findActiveMatch = activeIndex, findTotalMatches = totalMatches)
+      }
     }
   }
 

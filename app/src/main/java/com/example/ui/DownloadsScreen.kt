@@ -20,10 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderOpen
+import com.example.ui.components.ObsidianIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -67,7 +66,7 @@ fun DownloadsScreen(
       BrowserTopHeader(
         title = stringResource(R.string.downloads),
         onBackClick = onNavigateBack,
-        actionIcon = Icons.Outlined.FolderOpen,
+        actionIcon = Icons.Rounded.FolderOpen,
         actionContentDescription = stringResource(R.string.cd_open_system_downloads),
         onActionClick = {
           val intent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)
@@ -86,7 +85,7 @@ fun DownloadsScreen(
         contentAlignment = Alignment.Center,
       ) {
         EmptyStateView(
-          icon = Icons.Outlined.Download,
+          icon = ObsidianIcons.Download,
           title = stringResource(R.string.no_downloads_title),
           subtitle = stringResource(R.string.no_downloads_subtitle),
         )
@@ -140,10 +139,10 @@ private fun DownloadRow(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Icon(
-        imageVector = Icons.Outlined.Description,
+        imageVector = Icons.Rounded.Description,
         contentDescription = null,
         tint = statusColor,
-        modifier = Modifier.size(22.dp),
+        modifier = Modifier.size(BrowserDimensions.StandardIconSize),
       )
       Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
       Column(modifier = Modifier.weight(1f)) {
@@ -168,9 +167,10 @@ private fun DownloadRow(
         modifier = Modifier.minimumInteractiveComponentSize(),
       ) {
         Icon(
-          imageVector = Icons.Outlined.DeleteOutline,
+          imageVector = ObsidianIcons.Delete,
           contentDescription = stringResource(R.string.remove),
           tint = BrowserColors.TextSecondary,
+          modifier = Modifier.size(BrowserDimensions.StandardIconSize),
         )
       }
     }

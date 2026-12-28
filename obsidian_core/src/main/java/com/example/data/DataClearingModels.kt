@@ -23,12 +23,26 @@ enum class DataClearWhenOption(val delayMs: Long) {
   APP_EXIT_OR_60_MINS(60L * 60_000L),
 }
 
+enum class DataClearScreenOffOption(val delayMs: Long) {
+  OFF(-1L),
+  SCREEN_OFF(0L),
+  SCREEN_OFF_5_MINS(5L * 60_000L),
+  SCREEN_OFF_10_MINS(10L * 60_000L),
+  SCREEN_OFF_30_MINS(30L * 60_000L),
+  SCREEN_OFF_1_HOUR(60L * 60_000L),
+  SCREEN_OFF_3_HOURS(3L * 60L * 60_000L),
+  SCREEN_OFF_6_HOURS(6L * 60L * 60_000L),
+  SCREEN_OFF_12_HOURS(12L * 60L * 60_000L),
+  SCREEN_OFF_1_DAY(24L * 60L * 60_000L),
+}
+
 enum class DataClearTrigger {
   FIRE_BUTTON,
   MANUAL_SELECTED,
   MANUAL_SINGLE_CATEGORY,
   AUTOMATIC_APP_EXIT,
   AUTOMATIC_BACKGROUND,
+  AUTOMATIC_SCREEN_OFF,
 }
 
 enum class DataClearOverallStatus {

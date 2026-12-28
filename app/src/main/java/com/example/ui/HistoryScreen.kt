@@ -18,10 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Public
+import com.example.ui.components.ObsidianIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -61,7 +60,7 @@ fun HistoryScreen(
       BrowserTopHeader(
         title = stringResource(R.string.history),
         onBackClick = onNavigateBack,
-        actionIcon = if (uiState.history.isNotEmpty()) Icons.Outlined.DeleteSweep else null,
+        actionIcon = if (uiState.history.isNotEmpty()) Icons.Rounded.DeleteSweep else null,
         actionContentDescription = stringResource(R.string.cd_clear_history),
         onActionClick = { viewModel.clearHistory() },
       )
@@ -73,7 +72,7 @@ fun HistoryScreen(
         contentAlignment = Alignment.Center,
       ) {
         EmptyStateView(
-          icon = Icons.Outlined.History,
+          icon = ObsidianIcons.History,
           title = stringResource(R.string.no_history_title),
           subtitle = stringResource(R.string.no_history_subtitle),
         )
@@ -120,10 +119,10 @@ private fun HistoryRow(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Icon(
-        imageVector = Icons.Outlined.Public,
+        imageVector = Icons.Rounded.Public,
         contentDescription = null,
         tint = BrowserColors.TextSecondary,
-        modifier = Modifier.size(22.dp),
+        modifier = Modifier.size(BrowserDimensions.StandardIconSize),
       )
       Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
       Column(modifier = Modifier.weight(1f)) {
@@ -148,9 +147,10 @@ private fun HistoryRow(
         modifier = Modifier.minimumInteractiveComponentSize(),
       ) {
         Icon(
-          imageVector = Icons.Outlined.DeleteOutline,
+          imageVector = ObsidianIcons.Delete,
           contentDescription = stringResource(R.string.remove),
           tint = BrowserColors.TextSecondary,
+          modifier = Modifier.size(BrowserDimensions.StandardIconSize),
         )
       }
     }

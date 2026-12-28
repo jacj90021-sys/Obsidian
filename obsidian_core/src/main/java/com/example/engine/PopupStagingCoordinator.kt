@@ -189,7 +189,7 @@ internal class PopupStagingCoordinator(
           view: WebView?,
           detail: RenderProcessGoneDetail?,
         ): Boolean {
-          disposeEntry(tabId, entry)
+          disposeEntry(tabId, entry, alreadyGone = true)
           return true
         }
       }
@@ -292,7 +292,11 @@ internal class PopupStagingCoordinator(
     return true
   }
 
-  private fun disposeEntry(tabId: String, entry: PendingPopupEntry): Boolean {
+  private fun disposeEntry(
+    tabId: String,
+    entry: PendingPopupEntry,
+    alreadyGone: Boolean = false,
+  ): Boolean {
     if (!entry.disposed.compareAndSet(false, true)) {
       return false
     }
@@ -304,11 +308,16 @@ internal class PopupStagingCoordinator(
         pendingByTab.remove(tabId, list)
       }
     }
-    entry.webView.stopLoading()
-    entry.webView.clearHistory()
-    entry.webView.clearCache(true)
-    entry.webView.clearFormData()
-    entry.webView.destroy()
+    try {
+      if (!alreadyGone) {
+        entry.webView.stopLoading()
+        entry.webView.clearHistory()
+        entry.webView.clearCache(true)
+        entry.webView.clearFormData()
+      }
+      entry.webView.destroy()
+    } catch (_: Throwable) {
+    }
     return true
   }
 

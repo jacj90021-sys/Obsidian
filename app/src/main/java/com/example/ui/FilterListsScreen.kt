@@ -1,17 +1,22 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,13 +25,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FilterList
+import com.example.ui.components.ObsidianIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -38,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -66,13 +73,18 @@ fun FilterListsScreen(
   val adBlock = uiState.adBlock
   val canRefresh = !adBlock.isRefreshing && adBlock.enabledListCount > 0
 
+  val layoutDirection = LocalLayoutDirection.current
+  val navBarPadding = WindowInsets.navigationBars.asPaddingValues()
+
   Scaffold(
-    containerColor = BrowserColors.BackgroundPrimary,
+    modifier = Modifier.fillMaxSize(),
+    containerColor = MaterialTheme.colorScheme.background,
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
       BrowserTopHeader(
         title = stringResource(R.string.adblock_filter_lists_title),
         onBackClick = onNavigateBack,
-        actionIcon = Icons.Rounded.Refresh,
+        actionIcon = ObsidianIcons.Reload,
         actionContentDescription = stringResource(R.string.cd_refresh_filter_lists),
         onActionClick = {
           if (canRefresh) {
@@ -83,16 +95,23 @@ fun FilterListsScreen(
     },
   ) { innerPadding ->
     Box(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier =
+        Modifier.fillMaxSize()
+          .background(MaterialTheme.colorScheme.background)
+          .padding(top = innerPadding.calculateTopPadding()),
       contentAlignment = Alignment.TopCenter,
     ) {
       LazyColumn(
         modifier =
           Modifier.widthIn(max = 640.dp)
             .fillMaxSize()
-            .navigationBarsPadding()
             .testTag("filter_lists_list"),
-        contentPadding = PaddingValues(bottom = BrowserDimensions.Space24),
+        contentPadding =
+          PaddingValues(
+            start = navBarPadding.calculateStartPadding(layoutDirection),
+            end = navBarPadding.calculateEndPadding(layoutDirection),
+            bottom = BrowserDimensions.Space24 + navBarPadding.calculateBottomPadding(),
+          ),
       ) {
         item(key = "status_summary") {
           FilterListsStatusSection(
@@ -116,7 +135,7 @@ fun FilterListsScreen(
                   .testTag("filter_lists_empty_state"),
             ) {
               EmptyStateView(
-                icon = Icons.Outlined.FilterList,
+                icon = Icons.Rounded.FilterList,
                 title = stringResource(R.string.adblock_no_lists_title),
                 subtitle = stringResource(R.string.adblock_no_lists_subtitle),
               )
@@ -233,9 +252,9 @@ private fun FilterListsStatusSection(
             .testTag("filter_lists_refresh_button"),
       ) {
         Icon(
-          imageVector = Icons.Rounded.Refresh,
+          imageVector = ObsidianIcons.Reload,
           contentDescription = null,
-          modifier = Modifier.size(18.dp),
+          modifier = Modifier.size(20.dp),
         )
         Spacer(modifier = Modifier.width(BrowserDimensions.Space8))
         Text(
@@ -349,10 +368,10 @@ private fun FilterListItemSection(
           horizontalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
         ) {
           Icon(
-            imageVector = Icons.Outlined.ErrorOutline,
+            imageVector = Icons.Rounded.ErrorOutline,
             contentDescription = null,
             tint = BrowserColors.DangerRed,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(20.dp),
           )
           Text(
             text = lastError,

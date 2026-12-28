@@ -1,6 +1,7 @@
 package com.example.engine
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.view.View
 import android.webkit.WebView
 import com.example.data.BrowserSettings
@@ -139,12 +140,30 @@ class WebViewEngineAdapter(
     webViewController.reload(tabId)
   }
 
+  override fun setDesktopMode(
+    tabId: String,
+    settings: BrowserSettings,
+    enabled: Boolean,
+    reloadIfLoaded: Boolean,
+  ) {
+    webViewController.setDesktopMode(
+      tabId = tabId,
+      settings = settings,
+      enabled = enabled,
+      reloadIfLoaded = reloadIfLoaded,
+    )
+  }
+
   override fun stopLoading(tabId: String) {
     webViewController.stopLoading(tabId)
   }
 
   override fun clearTabContext(tabId: String) {
     webViewController.clearTabContext(tabId)
+  }
+
+  override fun resetTabToHome(tabId: String) {
+    webViewController.resetTabToHome(tabId)
   }
 
   override fun destroyTab(tabId: String) {
@@ -242,6 +261,17 @@ class WebViewEngineAdapter(
     webViewController.clearFindMatches(tabId)
   }
 
+  override fun setPageZoom(tabId: String, percent: Int, jsEnabled: Boolean) {
+    webViewController.setPageZoom(tabId, percent, jsEnabled)
+  }
+
+  override fun getPageZoomForHost(url: String?): Int =
+    webViewController.getPageZoomForHost(url)
+
+  override fun clearHostZoomLevels() {
+    webViewController.clearHostZoomLevels()
+  }
+
   override fun allowSslExceptionForTabSession(tabId: String, info: SslErrorInfo) {
     webViewController.allowSslExceptionForTabSession(tabId, info)
   }
@@ -255,4 +285,11 @@ class WebViewEngineAdapter(
   }
 
   override fun getCommittedUrl(tabId: String): String? = webViewController.getCommittedUrl(tabId)
+
+  override fun captureTabThumbnail(tabId: String): Bitmap? =
+    webViewController.captureTabThumbnail(tabId)
+
+  override fun onAppForegroundChanged(inForeground: Boolean) {
+    webViewController.onAppForegroundChanged(inForeground)
+  }
 }

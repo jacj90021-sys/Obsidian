@@ -208,11 +208,11 @@
     <string name="site_fp_status_custom">Custom surface protection active (%1$d of 5 enabled).</string>
     <string name="site_fp_status_disabled">Anti-fingerprinting is turned off for this site.</string>
 
-    <string name="private_session_title">Private browsing</string>
-    <string name="private_session_active_badge">Private</string>
-    <string name="private_session_cd_indicator">Private browsing session</string>
-    <string name="private_session_lifetime_desc">Open private tabs share isolated cookies and site storage. Cache, cookies, history, and private download logs are cleared when your last private tab closes or you tap Burn.</string>
-    <string name="private_session_network_disclaimer">Private browsing does not make you anonymous or hide your activity from websites you visit, your network, or your ISP.</string>
+    <string name="private_session_title">You\'re in Incognito</string>
+    <string name="private_session_active_badge">Incognito</string>
+    <string name="private_session_cd_indicator">Incognito browsing session</string>
+    <string name="private_session_lifetime_desc">Pages you view won\'t appear in your browsing history, cookies, or site data after you close all Incognito tabs.</string>
+    <string name="private_session_network_disclaimer">Your activity might still be visible to websites you visit, your network, or your ISP.</string>
     <string name="private_session_cleared_status">Private browsing data cleared</string>
     <string name="private_browsing_unavailable_short">Unavailable · profile isolation unsupported</string>
     <string name="private_browsing_unavailable_title">Private browsing unavailable</string>
@@ -267,7 +267,7 @@
 
     <string name="auto_clear_section">Automatically Delete Data</string>
     <string name="auto_clear_master_title">Automatically Delete Data</string>
-    <string name="auto_clear_master_desc">Clears selected browsing data when you close Obsidian or after staying in the background.</string>
+    <string name="auto_clear_master_desc">Clears selected browsing data when you close Obsidian, turn the screen off, or stay in the background.</string>
     <string name="auto_clear_tabs_title">Tabs</string>
     <string name="auto_clear_tabs_desc">Close all open tabs</string>
     <string name="auto_clear_data_title">Cookies and Site Data</string>
@@ -279,6 +279,18 @@
     <string name="auto_clear_when_15_mins">App exit, inactive for 15 minutes</string>
     <string name="auto_clear_when_30_mins">App exit, inactive for 30 minutes</string>
     <string name="auto_clear_when_60_mins">App exit, inactive for 1 hour</string>
+    <string name="auto_clear_if_title">Delete if…</string>
+    <string name="auto_clear_if_dialog_title">Delete if…</string>
+    <string name="auto_clear_screen_off_never">Off</string>
+    <string name="auto_clear_screen_off_immediate">Screen off</string>
+    <string name="auto_clear_screen_off_5_mins">Screen off for 5 minutes</string>
+    <string name="auto_clear_screen_off_10_mins">Screen off for 10 minutes</string>
+    <string name="auto_clear_screen_off_30_mins">Screen off for 30 minutes</string>
+    <string name="auto_clear_screen_off_1_hour">Screen off for 1 hour</string>
+    <string name="auto_clear_screen_off_3_hours">Screen off for 3 hours</string>
+    <string name="auto_clear_screen_off_6_hours">Screen off for 6 hours</string>
+    <string name="auto_clear_screen_off_12_hours">Screen off for 12 hours</string>
+    <string name="auto_clear_screen_off_1_day">Screen off for 1 day</string>
     <string name="auto_clear_categories_title">Data included in automatic clearing</string>
     <string name="auto_clear_files_excluded_note">Downloaded files on your device are never deleted automatically.</string>
 
@@ -305,6 +317,10 @@
     <string name="settings_section_advanced">Advanced</string>
     <string name="settings_section_sync_backup">Sync &amp; Backup</string>
     <string name="settings_section_about">About OBSIDIAN</string>
+
+    <string name="settings_group_essentials">Essentials</string>
+    <string name="settings_group_privacy_shields">Privacy &amp; Shields</string>
+    <string name="settings_group_system_about">System &amp; About</string>
 
     <string name="settings_category_general_desc">Default browser and search engine</string>
     <string name="settings_category_appearance_navigation_desc">Dark theme and default desktop view</string>
@@ -392,4 +408,31 @@
     <string name="tool_auto_play">Auto-Play</string>
     <string name="tool_zoom">Zoom</string>
     <string name="tool_inspect">Inspect</string>
+
+    <string name="tabs_mode_normal_label">Tabs</string>
+    <string name="tabs_mode_private_label">Private</string>
+    <string name="cd_search_tabs">Search open tabs</string>
+    <string name="tabs_search_hint">Search your tabs</string>
+    <string name="tabs_menu_select_tabs">Select tabs</string>
+    <string name="tabs_menu_close_other_tabs">Close other tabs</string>
+    <string name="tabs_menu_close_all_normal">Close all tabs</string>
+    <string name="tabs_menu_close_all_private">Close all private tabs</string>
+    <string name="tabs_selected_count">%1$d selected</string>
+    <string name="cd_select_all_tabs">Select or deselect all tabs</string>
+    <string name="cd_close_selected_tabs">Close selected tabs</string>
+    <string name="cd_exit_selection">Exit tab selection</string>
+    <string name="tabs_empty_normal_title">No open tabs</string>
+    <string name="tabs_empty_normal_subtitle">Tap + below to open a new tab.</string>
+    <string name="tabs_empty_private_title">No private tabs</string>
+    <string name="tabs_empty_private_subtitle">Tap the Incognito button below to browse privately.</string>
+    <string name="tabs_search_empty_title">No matching tabs</string>
+    <string name="tabs_search_empty_subtitle">Try searching a different title or website.</string>
+
+    <string name="page_zoom_title">Zoom</string>
+    <string name="page_zoom_reset">Reset</string>
+    <string name="page_zoom_percent">%1$d%%</string>
+    <string name="cd_zoom_out">Decrease zoom</string>
+    <string name="cd_zoom_in">Increase zoom</string>
+    <string name="page_zoom_home_hint">Open a web page to zoom</string>
+    <string name="find_match_count">%1$d/%2$d</string>
 </resources>

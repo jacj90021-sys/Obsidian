@@ -10,10 +10,12 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import com.example.data.BrowserDatabase
 import com.example.data.BrowserPreferences
 import com.example.data.BrowserRepository
 import com.example.data.DataClearCategory
+import com.example.data.DataClearScreenOffOption
 import com.example.data.DataClearTrigger
 import com.example.data.DataClearWhenOption
 import com.example.data.DownloadEntity
@@ -146,7 +148,7 @@ class AutomaticDataClearingTest {
     assertTrue(repository.history.first().isEmpty())
     assertTrue(repository.getSavedTabs().isEmpty())
     assertFalse(repository.isAppUsedSinceLastClear())
-    assertNotNull(repository.consumePendingAutoClearNotice())
+    assertNull(repository.consumePendingAutoClearNotice())
 
     // Second cold launch without browsing must not trigger again
     val secondResult = manager.onAppForegrounded(isColdLaunch = true)
@@ -217,7 +219,7 @@ class AutomaticDataClearingTest {
     assertTrue(repository.history.first().isEmpty())
     assertTrue(repository.getSavedTabs().isEmpty())
     assertFalse(repository.isAppUsedSinceLastClear())
-    assertNotNull(repository.consumePendingAutoClearNotice())
+    assertNull(repository.consumePendingAutoClearNotice())
 
     // Re-running same worker ID after simulated process restart is idempotent
     repository.recordHistory("NewAfterClear", "https://new.example")
@@ -281,6 +283,93 @@ class AutomaticDataClearingTest {
     assertTrue(repository.isAppUsedSinceLastClear())
     val secondExitResult = manager.onAppExited()
     assertNotNull(secondExitResult)
+    assertTrue(repository.history.first().isEmpty())
+  }
+
+  @Test
+  fun screenOff_immediate_clearsConfiguredDataImmediatelyAndResetsAppUsed() = runTest {
+    val manager = createManager()
+    repository.setAutoClearEnabled(true)
+    repository.setAutoClearScreenOff(DataClearScreenOffOption.SCREEN_OFF)
+    repository.setAutoClearCategories(
+      setOf(DataClearCategory.OPEN_TABS, DataClearCategory.BROWSING_HISTORY)
+    )
+    repository.recordHistory("ScreenOffSite", "https://screenoff.example")
+    repository.saveTabs(listOf(SavedTabEntity("t-so", "ScreenOffSite", "https://screenoff.example", true, 0)))
+    manager.markAppUsed()
+
+    val result = manager.onScreenOff()
+
+    assertNotNull(result)
+    assertEquals(DataClearTrigger.AUTOMATIC_SCREEN_OFF, result!!.trigger)
+    assertTrue(repository.history.first().isEmpty())
+    assertTrue(repository.getSavedTabs().isEmpty())
+    assertFalse(repository.isAppUsedSinceLastClear())
+
+    // Turning screen off again without browsing must not trigger clearing
+    assertNull(manager.onScreenOff())
+  }
+
+  @Test
+  fun screenOff_timedDuration_schedulesWorker_cancelsOnEarlyScreenOn_andClearsAfterThreshold() = runTest {
+    val manager = createManager()
+    repository.setAutoClearEnabled(true)
+    repository.setAutoClearScreenOff(DataClearScreenOffOption.SCREEN_OFF_10_MINS)
+    repository.setAutoClearCategories(setOf(DataClearCategory.BROWSING_HISTORY))
+    repository.recordHistory("TimedScreenOff", "https://timed-screenoff.example")
+    manager.markAppUsed()
+
+    // Verify all requested durations match exact millisecond values
+    assertEquals(0L, DataClearScreenOffOption.SCREEN_OFF.delayMs)
+    assertEquals(5L * 60_000L, DataClearScreenOffOption.SCREEN_OFF_5_MINS.delayMs)
+    assertEquals(10L * 60_000L, DataClearScreenOffOption.SCREEN_OFF_10_MINS.delayMs)
+    assertEquals(30L * 60_000L, DataClearScreenOffOption.SCREEN_OFF_30_MINS.delayMs)
+    assertEquals(60L * 60_000L, DataClearScreenOffOption.SCREEN_OFF_1_HOUR.delayMs)
+    assertEquals(3L * 60L * 60_000L, DataClearScreenOffOption.SCREEN_OFF_3_HOURS.delayMs)
+    assertEquals(6L * 60L * 60_000L, DataClearScreenOffOption.SCREEN_OFF_6_HOURS.delayMs)
+    assertEquals(12L * 60L * 60_000L, DataClearScreenOffOption.SCREEN_OFF_12_HOURS.delayMs)
+    assertEquals(24L * 60L * 60_000L, DataClearScreenOffOption.SCREEN_OFF_1_DAY.delayMs)
+
+    fakeElapsedMs = 5_000L
+    assertNull(manager.onScreenOff())
+
+    val scheduled =
+      WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWork(AutomaticDataClearingManager.SCREEN_OFF_WORK_NAME)
+        .get()
+    assertEquals(1, scheduled.size)
+    assertEquals(WorkInfo.State.ENQUEUED, scheduled.first().state)
+
+    // Screen turns back on after 3 minutes (< 10 minutes) -> cancels worker and keeps history
+    fakeElapsedMs = 185_000L
+    assertNull(manager.onScreenOn())
+    assertEquals(1, repository.history.first().size)
+    val afterCancel =
+      WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWork(AutomaticDataClearingManager.SCREEN_OFF_WORK_NAME)
+        .get()
+    assertTrue(afterCancel.all { it.state == WorkInfo.State.CANCELLED })
+
+    // Screen off again, then screen turns on >= 10 minutes later -> clears immediately
+    fakeElapsedMs = 200_000L
+    assertNull(manager.onScreenOff())
+    fakeElapsedMs = 805_000L
+    val clearedOnWake = manager.onScreenOn()
+    assertNotNull(clearedOnWake)
+    assertEquals(DataClearTrigger.AUTOMATIC_SCREEN_OFF, clearedOnWake!!.trigger)
+    assertTrue(repository.history.first().isEmpty())
+    assertFalse(repository.isAppUsedSinceLastClear())
+
+    // Also verify DataClearingWorker with REASON_SCREEN_OFF clears when triggered while screen stays off
+    repository.setAutoClearScreenOff(DataClearScreenOffOption.SCREEN_OFF_1_DAY)
+    repository.recordHistory("WorkerScreenOff", "https://worker-screenoff.example")
+    manager.markAppUsed()
+    val hostContext = FakeClearingHostContext(context, manager)
+    val worker =
+      TestListenableWorkerBuilder<DataClearingWorker>(hostContext)
+        .setInputData(workDataOf(DataClearingWorker.KEY_WORK_REASON to DataClearingWorker.REASON_SCREEN_OFF))
+        .build()
+    assertEquals(ListenableWorker.Result.success(), worker.doWork())
     assertTrue(repository.history.first().isEmpty())
   }
 }

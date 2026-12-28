@@ -22,8 +22,10 @@ class DataClearingWorker(
 
   override suspend fun doWork(): Result {
     val manager = resolveManager()
+    val isScreenOffWork =
+      inputData.getString(KEY_WORK_REASON) == REASON_SCREEN_OFF
     return try {
-      val outcome = manager.executeBackgroundWorker(id.toString())
+      val outcome = manager.executeBackgroundWorker(id.toString(), isScreenOffWork = isScreenOffWork)
       if (outcome == null || outcome.succeededCategories.isNotEmpty()) {
         Result.success()
       } else {
@@ -61,6 +63,9 @@ class DataClearingWorker(
   }
 
   companion object {
+    const val KEY_WORK_REASON = "work_reason"
+    const val REASON_BACKGROUND = "background"
+    const val REASON_SCREEN_OFF = "screen_off"
     private const val TAG = "ObsidianClearWorker"
   }
 }

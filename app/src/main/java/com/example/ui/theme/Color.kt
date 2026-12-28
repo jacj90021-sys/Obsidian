@@ -23,6 +23,8 @@ data class BrowserColorPalette(
   val iconDisabled: Color,
   val accentPrimary: Color,
   val accentContainer: Color,
+  val incognitoAccent: Color,
+  val incognitoContainer: Color,
   val flameAccent: Color,
   val flameContainer: Color,
   val secureGreen: Color,
@@ -49,6 +51,8 @@ val LightBrowserColorPalette =
     iconDisabled = Color(0xFFB3BACB),
     accentPrimary = Color(0xFF2563EB),
     accentContainer = Color(0xFFE4ECFF),
+    incognitoAccent = Color(0xFF6D28D9),
+    incognitoContainer = Color(0xFFEDE9FE),
     flameAccent = Color(0xFFE65322),
     flameContainer = Color(0xFFFFEFE9),
     secureGreen = Color(0xFF15803D),
@@ -75,6 +79,8 @@ val DarkBrowserColorPalette =
     iconDisabled = Color(0xFF4F556E),
     accentPrimary = Color(0xFF6C9BFF),
     accentContainer = Color(0xFF253252),
+    incognitoAccent = Color(0xFFA78BFA),
+    incognitoContainer = Color(0xFF2E264D),
     flameAccent = Color(0xFFFF7849),
     flameContainer = Color(0xFF3A2426),
     secureGreen = Color(0xFF4ADE80),
@@ -136,6 +142,12 @@ object BrowserColors {
 
   val AccentContainer: Color
     @Composable @ReadOnlyComposable get() = LocalBrowserColors.current.accentContainer
+
+  val IncognitoAccent: Color
+    @Composable @ReadOnlyComposable get() = LocalBrowserColors.current.incognitoAccent
+
+  val IncognitoContainer: Color
+    @Composable @ReadOnlyComposable get() = LocalBrowserColors.current.incognitoContainer
 
   val FlameAccent: Color
     @Composable @ReadOnlyComposable get() = LocalBrowserColors.current.flameAccent

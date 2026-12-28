@@ -8,10 +8,12 @@ import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -32,6 +35,7 @@ import com.example.data.BrowserRepository
 import com.example.data.BrowserSettings
 import com.example.data.DataClearCategory
 import com.example.data.DataClearOverallStatus
+import com.example.data.DataClearScreenOffOption
 import com.example.data.DataClearTrigger
 import com.example.data.DataClearWhenOption
 import com.example.data.DataClearingPresets
@@ -748,6 +752,33 @@ class P26DataClearingRobolectricTest {
       composeRule.onNodeWithTag("auto_clear_when_option_app_exit_or_15_mins").performClick()
       waitForCondition {
         vm.uiState.value.settings.autoClearWhen == DataClearWhenOption.APP_EXIT_OR_15_MINS
+      }
+
+      // "Delete if…" dialog displays Off + all 9 screen-off options and updates autoClearScreenOff
+      composeRule.onNodeWithTag("auto_clear_if_row").performScrollTo().assertIsDisplayed().performClick()
+      composeRule.waitForIdle()
+      composeRule.onNodeWithTag("auto_clear_if_dialog").assertIsDisplayed()
+      listOf(
+        DataClearScreenOffOption.OFF to "Off",
+        DataClearScreenOffOption.SCREEN_OFF to "Screen off",
+        DataClearScreenOffOption.SCREEN_OFF_5_MINS to "Screen off for 5 minutes",
+        DataClearScreenOffOption.SCREEN_OFF_10_MINS to "Screen off for 10 minutes",
+        DataClearScreenOffOption.SCREEN_OFF_30_MINS to "Screen off for 30 minutes",
+        DataClearScreenOffOption.SCREEN_OFF_1_HOUR to "Screen off for 1 hour",
+        DataClearScreenOffOption.SCREEN_OFF_3_HOURS to "Screen off for 3 hours",
+        DataClearScreenOffOption.SCREEN_OFF_6_HOURS to "Screen off for 6 hours",
+        DataClearScreenOffOption.SCREEN_OFF_12_HOURS to "Screen off for 12 hours",
+        DataClearScreenOffOption.SCREEN_OFF_1_DAY to "Screen off for 1 day",
+      ).forEach { (option, label) ->
+        composeRule
+          .onNodeWithTag("auto_clear_if_option_${option.name.lowercase()}")
+          .performScrollTo()
+          .assertIsDisplayed()
+          .assert(hasText(label))
+      }
+      composeRule.onNodeWithTag("auto_clear_if_option_screen_off_1_day").performScrollTo().performClick()
+      waitForCondition {
+        vm.uiState.value.settings.autoClearScreenOff == DataClearScreenOffOption.SCREEN_OFF_1_DAY
       }
       composeRule.onNodeWithTag("auto_clear_switch_downloaded_files").assertDoesNotExist()
       assertEquals(

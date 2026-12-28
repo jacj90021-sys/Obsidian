@@ -10,13 +10,23 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.example.navigation.BrowserNavHost
 import com.example.ui.BrowserViewModel
 import com.example.ui.theme.ObsidianBrowserTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
 
@@ -41,20 +51,41 @@ class MainActivity : ComponentActivity() {
     handleIncomingIntent(intent)
 
     setContent {
-      val uiState by browserViewModel.uiState.collectAsStateWithLifecycle()
-      val isDarkTheme = uiState.settings.darkWebContent
+      val darkThemeFlow =
+        remember(browserViewModel) {
+          browserViewModel.uiState.map { it.settings.darkWebContent }.distinctUntilChanged()
+        }
+      val isDarkTheme by darkThemeFlow.collectAsStateWithLifecycle(initialValue = false)
+      val app = application as ObsidianBrowserApp
+      val isPrivacyVeilActive by
+        app.automaticDataClearingManager.isPrivacyVeilActive.collectAsStateWithLifecycle()
 
       LaunchedEffect(isDarkTheme) {
-        applySystemBarStyle(isDarkTheme)
+        applySystemBarStyle(darkTheme = isDarkTheme)
         syncAppNightMode(isDarkTheme)
       }
 
       ObsidianBrowserTheme(darkTheme = isDarkTheme) {
-        val navController = rememberNavController()
-        BrowserNavHost(
-          navController = navController,
-          viewModel = browserViewModel,
-        )
+        Surface(
+          modifier = Modifier.fillMaxSize(),
+          color = MaterialTheme.colorScheme.background,
+        ) {
+          Box(modifier = Modifier.fillMaxSize()) {
+            val navController = rememberNavController()
+            BrowserNavHost(
+              navController = navController,
+              viewModel = browserViewModel,
+            )
+            if (isPrivacyVeilActive) {
+              Box(
+                modifier =
+                  Modifier.fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .testTag("privacy_clear_veil"),
+              )
+            }
+          }
+        }
       }
     }
   }
@@ -76,6 +107,9 @@ class MainActivity : ComponentActivity() {
       statusBarStyle = barStyle,
       navigationBarStyle = barStyle,
     )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      window?.isNavigationBarContrastEnforced = false
+    }
     window?.decorView?.setBackgroundColor(if (darkTheme) 0xFF191B28.toInt() else Color.WHITE)
   }
 

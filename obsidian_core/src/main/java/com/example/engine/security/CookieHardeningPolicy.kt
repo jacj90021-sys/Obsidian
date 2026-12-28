@@ -260,18 +260,37 @@ object AndroidWebKitPrivacyBridge : WebViewPrivacyBridge {
       val cm: CookieManager = profile.cookieManager
       cm.removeAllCookies(null)
       cm.flush()
-      val storage: WebStorage = profile.webStorage
-      if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
-        WebStorageCompat.deleteBrowsingData(storage) {}
-      } else {
-        storage.deleteAllData()
+      try {
+        profile.webStorage.deleteAllData()
+      } catch (_: Throwable) {
       }
       try {
         profile.geolocationPermissions.clearAll()
       } catch (_: Throwable) {
       }
-      store.deleteProfile(profileName)
+      val deleted = store.deleteProfile(profileName)
+      if (!deleted) {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+          {
+            try {
+              ProfileStore.getInstance().deleteProfile(profileName)
+            } catch (_: Throwable) {
+            }
+          },
+          250L,
+        )
+      }
+      deleted
     } catch (_: Throwable) {
+      android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+        {
+          try {
+            ProfileStore.getInstance().deleteProfile(profileName)
+          } catch (_: Throwable) {
+          }
+        },
+        250L,
+      )
       false
     }
   }

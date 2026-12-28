@@ -17,11 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Bookmarks
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.rounded.Add
+import com.example.ui.components.ObsidianIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,7 +64,7 @@ fun BookmarksScreen(
       BrowserTopHeader(
         title = stringResource(R.string.bookmarks),
         onBackClick = onNavigateBack,
-        actionIcon = Icons.Rounded.Add,
+        actionIcon = ObsidianIcons.Add,
         actionContentDescription = stringResource(R.string.cd_add_bookmark),
         onActionClick = { showAddDialog = true },
       )
@@ -80,7 +76,7 @@ fun BookmarksScreen(
         contentAlignment = Alignment.Center,
       ) {
         EmptyStateView(
-          icon = Icons.Outlined.Bookmarks,
+          icon = ObsidianIcons.Bookmark,
           title = stringResource(R.string.no_bookmarks_title),
           subtitle = stringResource(R.string.no_bookmarks_subtitle),
         )
@@ -135,10 +131,10 @@ private fun BookmarkRow(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Icon(
-        imageVector = Icons.Outlined.BookmarkBorder,
+        imageVector = ObsidianIcons.Bookmark,
         contentDescription = null,
         tint = BrowserColors.AccentPrimary,
-        modifier = Modifier.size(22.dp),
+        modifier = Modifier.size(BrowserDimensions.StandardIconSize),
       )
       Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
       Column(modifier = Modifier.weight(1f)) {
@@ -163,9 +159,10 @@ private fun BookmarkRow(
         modifier = Modifier.minimumInteractiveComponentSize(),
       ) {
         Icon(
-          imageVector = Icons.Outlined.DeleteOutline,
+          imageVector = ObsidianIcons.Delete,
           contentDescription = stringResource(R.string.remove),
           tint = BrowserColors.TextSecondary,
+          modifier = Modifier.size(BrowserDimensions.StandardIconSize),
         )
       }
     }

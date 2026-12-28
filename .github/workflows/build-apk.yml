@@ -7,6 +7,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build Debug APK
@@ -46,3 +49,30 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK to GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK_PATH="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)"
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "Error: No debug APK found in app/build/outputs/apk/debug"
+            exit 1
+          fi
+          cp "$APK_PATH" obsidian-debug.apk
+          TAG="latest-apk"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          TITLE="Obsidian Debug APK (${SHORT_SHA})"
+          NOTES="Automated debug APK build from commit ${GITHUB_SHA} on branch ${GITHUB_REF_NAME}."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" obsidian-debug.apk --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" obsidian-debug.apk \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA" \
+              --latest
+          fi

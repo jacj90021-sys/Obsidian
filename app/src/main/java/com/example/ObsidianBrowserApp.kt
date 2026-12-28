@@ -2,8 +2,13 @@ package com.example
 
 import android.app.Activity
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.example.data.BrowserDatabase
 import com.example.data.BrowserPreferences
 import com.example.data.BrowserRepository
@@ -13,6 +18,7 @@ import com.example.engine.ChromiumEngineLoader
 import com.example.engine.ChromiumRuntimeAvailability
 import com.example.engine.DataClearingCoordinator
 import com.example.engine.ObsidianDataClearingHost
+import com.example.engine.TaskRemovalWatcherService
 import com.example.engine.WebViewController
 import com.example.engine.adblock.AdBlockBridge
 import com.example.engine.adblock.AdBlockRuntime
@@ -75,6 +81,8 @@ class ObsidianBrowserApp : Application(), ObsidianWorkerHost, ObsidianDataCleari
   private var hasHandledColdLaunchForeground = false
   private var exitedToNoActivities = false
   private var handledForegroundInOnCreate = false
+  private var screenStateReceiver: BroadcastReceiver? = null
+  @Volatile private var latestAutoClearEnabled = false
 
   override fun onCreate() {
     super.onCreate()
@@ -98,6 +106,7 @@ class ObsidianBrowserApp : Application(), ObsidianWorkerHost, ObsidianDataCleari
         repository = repository,
         coordinator = dataClearingCoordinator,
       )
+    registerScreenStateReceiver()
     registerActivityLifecycleCallbacks(
       object : ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -116,6 +125,10 @@ class ObsidianBrowserApp : Application(), ObsidianWorkerHost, ObsidianDataCleari
 
         override fun onActivityStarted(activity: Activity) {
           startedActivityCount += 1
+          if (startedActivityCount == 1) {
+            engineController.onAppForegroundChanged(true)
+          }
+          syncTaskRemovalWatcher(latestAutoClearEnabled)
           if (startedActivityCount == 1 && !isActivityChangingConfigurations) {
             if (handledForegroundInOnCreate) {
               handledForegroundInOnCreate = false
@@ -141,6 +154,7 @@ class ObsidianBrowserApp : Application(), ObsidianWorkerHost, ObsidianDataCleari
           isActivityChangingConfigurations = activity.isChangingConfigurations
           startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
           if (startedActivityCount == 0 && !isActivityChangingConfigurations) {
+            engineController.onAppForegroundChanged(false)
             applicationScope.launch {
               automaticDataClearingManager.onAppBackgrounded()
             }
@@ -154,9 +168,8 @@ class ObsidianBrowserApp : Application(), ObsidianWorkerHost, ObsidianDataCleari
           createdActivityCount = (createdActivityCount - 1).coerceAtLeast(0)
           if (createdActivityCount == 0 && !changingConfig) {
             exitedToNoActivities = true
-            applicationScope.launch {
-              automaticDataClearingManager.onAppExited()
-            }
+            automaticDataClearingManager.launchExitClear(applicationScope)
+            stopTaskRemovalWatcher()
           }
         }
       }
@@ -212,6 +225,8 @@ class ObsidianBrowserApp : Application(), ObsidianWorkerHost, ObsidianDataCleari
     FilterListUpdateScheduler.schedulePeriodicUpdates(this)
     applicationScope.launch {
       val initialSettings = repository.settings.first()
+      latestAutoClearEnabled = initialSettings.autoClearEnabled
+      syncTaskRemovalWatcher(initialSettings.autoClearEnabled)
       if (initialSettings.safeBrowsingEnabled) {
         engineController.ensureSafeBrowsingInitialized(this@ObsidianBrowserApp)
       }
@@ -252,6 +267,27 @@ class ObsidianBrowserApp : Application(), ObsidianWorkerHost, ObsidianDataCleari
         }
       }
 
+      applicationScope.launch {
+        repository.settings
+          .map {
+            Triple(
+              it.autoClearEnabled,
+              it.autoClearScreenOff,
+              it.autoClearCategories,
+            )
+          }
+          .distinctUntilChanged()
+          .collect { (enabled, screenOffOption, categories) ->
+            latestAutoClearEnabled = enabled
+            automaticDataClearingManager.updatePolicySnapshot(
+              autoClearEnabled = enabled,
+              screenOffOption = screenOffOption,
+              categories = categories,
+            )
+            syncTaskRemovalWatcher(enabled)
+          }
+      }
+
       combine(
         repository.settings.map {
           Triple(
@@ -282,7 +318,59 @@ class ObsidianBrowserApp : Application(), ObsidianWorkerHost, ObsidianDataCleari
     }
   }
 
+  private fun syncTaskRemovalWatcher(autoClearEnabled: Boolean) {
+    if (!autoClearEnabled) {
+      stopTaskRemovalWatcher()
+      return
+    }
+    if (startedActivityCount <= 0) return
+    try {
+      startService(Intent(this, TaskRemovalWatcherService::class.java))
+    } catch (_: RuntimeException) {
+      // Ignore if OS restricts starting service during background transition; foreground launch handles it.
+    }
+  }
+
+  private fun stopTaskRemovalWatcher() {
+    try {
+      stopService(Intent(this, TaskRemovalWatcherService::class.java))
+    } catch (_: RuntimeException) {
+      // Ignore if already stopped.
+    }
+  }
+
+  private fun registerScreenStateReceiver() {
+    if (screenStateReceiver != null) return
+    val receiver =
+      object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+          when (intent?.action) {
+            Intent.ACTION_SCREEN_OFF ->
+              automaticDataClearingManager.launchScreenOff(applicationScope)
+            Intent.ACTION_SCREEN_ON ->
+              automaticDataClearingManager.launchScreenOn(applicationScope)
+          }
+        }
+      }
+    val filter =
+      IntentFilter().apply {
+        addAction(Intent.ACTION_SCREEN_OFF)
+        addAction(Intent.ACTION_SCREEN_ON)
+      }
+    ContextCompat.registerReceiver(
+      this,
+      receiver,
+      filter,
+      ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
+    screenStateReceiver = receiver
+  }
+
   override fun onTerminate() {
+    screenStateReceiver?.let { receiver ->
+      runCatching { unregisterReceiver(receiver) }
+    }
+    screenStateReceiver = null
     dnsPrivacyMonitor.stop()
     applicationScope.cancel()
     adBlockRuntime.shutdown()

@@ -1,11 +1,18 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,42 +26,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Bookmarks
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,12 +64,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -76,6 +83,10 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.DataClearCategory
 import com.example.data.DataClearingPresets
+import com.example.data.QuickAccessDefaults
+import com.example.data.QuickAccessKind
+import com.example.data.QuickAccessShortcut
+import com.example.engine.PageZoomScriptBuilder
 import com.example.engine.UrlUtils
 import com.example.ui.theme.BrowserColors
 import com.example.ui.theme.BrowserDimensions
@@ -125,13 +136,15 @@ fun BrowserAddressTopBar(
           .height(BrowserDimensions.AddressBarHeight)
           .testTag("address_bar_pill"),
       shape = RoundedCornerShape(BrowserDimensions.AddressBarRadius),
-      color = BrowserColors.SurfaceElevated,
+      color =
+        if (isPrivate && !isEditing) BrowserColors.IncognitoContainer.copy(alpha = 0.55f)
+        else BrowserColors.SurfaceElevated,
       border =
         BorderStroke(
           BrowserDimensions.BorderWidth,
           when {
             isEditing -> BrowserColors.BorderFocused
-            isPrivate -> BrowserColors.AccentPrimary.copy(alpha = 0.7f)
+            isPrivate -> BrowserColors.IncognitoAccent.copy(alpha = 0.65f)
             else -> BrowserColors.BorderSubtle
           },
         ),
@@ -142,22 +155,22 @@ fun BrowserAddressTopBar(
       ) {
         if (isPrivate) {
           Icon(
-            imageVector = Icons.Outlined.VisibilityOff,
+            imageVector = ObsidianIcons.Incognito,
             contentDescription = stringResource(R.string.private_session_cd_indicator),
-            tint = BrowserColors.AccentPrimary,
-            modifier = Modifier.size(18.dp).testTag("private_mode_indicator"),
+            tint = BrowserColors.IncognitoAccent,
+            modifier = Modifier.size(20.dp).testTag("private_mode_indicator"),
           )
           Spacer(modifier = Modifier.width(BrowserDimensions.Space8))
         }
         Icon(
           imageVector =
             if (!isEditing && !isHomePage && isSecure) Icons.Rounded.Lock
-            else Icons.Rounded.Search,
+            else ObsidianIcons.Search,
           contentDescription = null,
           tint =
             if (!isEditing && !isHomePage && isSecure) BrowserColors.SecureGreen
             else BrowserColors.TextSecondary,
-          modifier = Modifier.size(20.dp),
+          modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.width(BrowserDimensions.Space8))
 
@@ -197,7 +210,7 @@ fun BrowserAddressTopBar(
               modifier = Modifier.size(36.dp).testTag("address_clear_button"),
             ) {
               Icon(
-                imageVector = Icons.Rounded.Close,
+                imageVector = ObsidianIcons.Close,
                 contentDescription = stringResource(R.string.cd_clear_address),
                 tint = BrowserColors.TextSecondary,
                 modifier = Modifier.size(20.dp),
@@ -210,13 +223,13 @@ fun BrowserAddressTopBar(
               modifier = Modifier.size(36.dp).testTag("address_reload_button"),
             ) {
               Icon(
-                imageVector = if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                imageVector = if (isLoading) ObsidianIcons.Close else ObsidianIcons.Reload,
                 contentDescription =
                   stringResource(
                     if (isLoading) R.string.cd_stop_loading else R.string.cd_reload_page
                   ),
                 tint = BrowserColors.TextSecondary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(22.dp),
               )
             }
           }
@@ -226,10 +239,10 @@ fun BrowserAddressTopBar(
               modifier = Modifier.size(36.dp).testTag("voice_search_button"),
             ) {
               Icon(
-                imageVector = Icons.Rounded.Mic,
+                imageVector = ObsidianIcons.Mic,
                 contentDescription = stringResource(R.string.cd_voice_search),
                 tint = BrowserColors.TextSecondary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(22.dp),
               )
             }
           }
@@ -242,7 +255,7 @@ fun BrowserAddressTopBar(
       modifier = Modifier.minimumInteractiveComponentSize().testTag("flame_burn_button"),
     ) {
       Icon(
-        painter = painterResource(id = R.drawable.ic_flame),
+        imageVector = ObsidianIcons.Flame,
         contentDescription = stringResource(R.string.cd_burn_data),
         tint = BrowserColors.TextSecondary,
         modifier = Modifier.size(BrowserDimensions.TopIconSize),
@@ -254,7 +267,7 @@ fun BrowserAddressTopBar(
       modifier = Modifier.minimumInteractiveComponentSize().testTag("overflow_menu_button"),
     ) {
       Icon(
-        imageVector = Icons.Rounded.MoreVert,
+        imageVector = ObsidianIcons.MoreVert,
         contentDescription = stringResource(R.string.cd_more_options),
         tint = BrowserColors.IconActive,
         modifier = Modifier.size(BrowserDimensions.TopIconSize),
@@ -263,69 +276,162 @@ fun BrowserAddressTopBar(
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HorizontalNavStrip(
   onBookmarksClick: () -> Unit,
   onHistoryClick: () -> Unit,
   onAddShortcutClick: () -> Unit,
   modifier: Modifier = Modifier,
+  items: List<QuickAccessShortcut> = QuickAccessDefaults.defaultItems(),
+  onDownloadsClick: () -> Unit = {},
+  onWebsiteClick: (String) -> Unit = {},
+  onItemLongClick: (QuickAccessShortcut) -> Unit = {},
 ) {
+  val listState = rememberLazyListState()
+  var previousItemCount by remember { mutableStateOf(items.size) }
+
+  LaunchedEffect(items.size) {
+    if (items.size > previousItemCount && items.isNotEmpty()) {
+      listState.animateScrollToItem(items.lastIndex)
+    }
+    previousItemCount = items.size
+  }
+
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .padding(
-          horizontal = BrowserDimensions.ScreenHorizontalPadding,
-          vertical = BrowserDimensions.Space8,
-        ),
+        .padding(vertical = BrowserDimensions.Space8),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
   ) {
-    NavStripChip(
-      icon = Icons.Outlined.Bookmarks,
-      label = stringResource(R.string.bookmarks),
-      onClick = onBookmarksClick,
-      modifier = Modifier.testTag("nav_strip_bookmarks"),
-    )
-    NavStripChip(
-      icon = Icons.Outlined.History,
-      label = stringResource(R.string.history),
-      onClick = onHistoryClick,
-      modifier = Modifier.testTag("nav_strip_history"),
-    )
-    Spacer(modifier = Modifier.weight(1f))
-    Surface(
-      onClick = onAddShortcutClick,
-      modifier =
-        Modifier.minimumInteractiveComponentSize()
-          .size(BrowserDimensions.QuickNavAddButtonSize)
-          .testTag("nav_strip_add_button"),
-      shape = CircleShape,
-      color = BrowserColors.SurfaceElevated,
-      border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
+    LazyRow(
+      state = listState,
+      flingBehavior = ScrollableDefaults.flingBehavior(),
+      contentPadding =
+        PaddingValues(
+          start = BrowserDimensions.ScreenHorizontalPadding,
+          end = BrowserDimensions.Space4,
+        ),
+      horizontalArrangement = Arrangement.spacedBy(BrowserDimensions.Space8),
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.weight(1f).clipToBounds().testTag("quick_access_scroll_row"),
     ) {
-      Box(contentAlignment = Alignment.Center) {
-        Icon(
-          imageVector = Icons.Rounded.Add,
-          contentDescription = stringResource(R.string.cd_add_shortcut),
-          tint = BrowserColors.IconActive,
-          modifier = Modifier.size(20.dp),
+      items(
+        items = items,
+        key = { item -> item.id },
+      ) { item ->
+        val icon =
+          when (item.kind) {
+            QuickAccessKind.BOOKMARKS -> ObsidianIcons.BookmarkStar
+            QuickAccessKind.HISTORY -> ObsidianIcons.History
+            QuickAccessKind.DOWNLOADS -> ObsidianIcons.Download
+            QuickAccessKind.WEBSITE -> Icons.Rounded.Public
+          }
+        val label =
+          when (item.kind) {
+            QuickAccessKind.BOOKMARKS -> stringResource(R.string.bookmarks)
+            QuickAccessKind.HISTORY -> stringResource(R.string.history)
+            QuickAccessKind.DOWNLOADS -> stringResource(R.string.downloads)
+            QuickAccessKind.WEBSITE -> item.title
+          }
+        val tag =
+          when (item.kind) {
+            QuickAccessKind.BOOKMARKS -> "nav_strip_bookmarks"
+            QuickAccessKind.HISTORY -> "nav_strip_history"
+            QuickAccessKind.DOWNLOADS -> "nav_strip_downloads"
+            QuickAccessKind.WEBSITE -> "nav_strip_custom_${item.id}"
+          }
+        val clickAction: () -> Unit =
+          when (item.kind) {
+            QuickAccessKind.BOOKMARKS -> onBookmarksClick
+            QuickAccessKind.HISTORY -> onHistoryClick
+            QuickAccessKind.DOWNLOADS -> onDownloadsClick
+            QuickAccessKind.WEBSITE -> { { onWebsiteClick(item.target) } }
+          }
+        NavStripChip(
+          icon = icon,
+          label = label,
+          onClick = clickAction,
+          onLongClick = { onItemLongClick(item) },
+          modifier =
+            Modifier.animateItem(
+                fadeInSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                placementSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                fadeOutSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+              )
+              .testTag(tag),
         )
+      }
+    }
+    Box(
+      modifier =
+        Modifier.padding(
+          start = BrowserDimensions.Space4,
+          end = BrowserDimensions.ScreenHorizontalPadding,
+        ),
+      contentAlignment = Alignment.Center,
+    ) {
+      Surface(
+        onClick = onAddShortcutClick,
+        modifier =
+          Modifier.minimumInteractiveComponentSize()
+            .size(BrowserDimensions.QuickNavAddButtonSize)
+            .testTag("nav_strip_add_button"),
+        shape = CircleShape,
+        color = BrowserColors.SurfaceElevated,
+        border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = ObsidianIcons.Add,
+            contentDescription = stringResource(R.string.cd_add_shortcut),
+            tint = BrowserColors.IconActive,
+            modifier = Modifier.size(20.dp),
+          )
+        }
       }
     }
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NavStripChip(
   icon: ImageVector,
   label: String,
   onClick: () -> Unit,
+  onLongClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val pressScale by
+    animateFloatAsState(
+      targetValue = if (isPressed) 0.95f else 1f,
+      animationSpec =
+        spring(
+          dampingRatio = Spring.DampingRatioMediumBouncy,
+          stiffness = Spring.StiffnessMedium,
+        ),
+      label = "quick_access_chip_press_scale",
+    )
+
   Surface(
-    onClick = onClick,
-    modifier = modifier.height(38.dp),
+    modifier =
+      modifier
+        .height(38.dp)
+        .graphicsLayer {
+          scaleX = pressScale
+          scaleY = pressScale
+        }
+        .clip(RoundedCornerShape(BrowserDimensions.ChipRadius))
+        .combinedClickable(
+          interactionSource = interactionSource,
+          indication = LocalIndication.current,
+          onClick = onClick,
+          onLongClick = onLongClick,
+        ),
     shape = RoundedCornerShape(BrowserDimensions.ChipRadius),
     color = BrowserColors.SurfaceElevated,
     border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
@@ -346,6 +452,7 @@ private fun NavStripChip(
         style = BrowserTypography.Secondary,
         color = BrowserColors.TextPrimary,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }
@@ -369,11 +476,30 @@ fun ShortcutTile(
   val borderColor =
     if (isBrandLight) BrowserColors.ShortcutTileBrandBorder else BrowserColors.BorderSubtle
 
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val pressScale by
+    animateFloatAsState(
+      targetValue = if (isPressed) 0.94f else 1f,
+      animationSpec =
+        spring(
+          dampingRatio = Spring.DampingRatioMediumBouncy,
+          stiffness = Spring.StiffnessMedium,
+        ),
+      label = "shortcut_tile_press_scale",
+    )
+
   Column(
     modifier =
       modifier
+        .graphicsLayer {
+          scaleX = pressScale
+          scaleY = pressScale
+        }
         .clip(RoundedCornerShape(BrowserDimensions.ShortcutTileRadius))
         .combinedClickable(
+          interactionSource = interactionSource,
+          indication = LocalIndication.current,
           onClick = onClick,
           onLongClick = onLongClick,
         )
@@ -440,10 +566,10 @@ fun BrowserBottomBar(
         modifier = Modifier.minimumInteractiveComponentSize().testTag("bottom_back_button"),
       ) {
         Icon(
-          imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+          imageVector = ObsidianIcons.ChevronLeft,
           contentDescription = stringResource(R.string.cd_back),
           tint = if (canGoBack) BrowserColors.IconActive else BrowserColors.IconDisabled,
-          modifier = Modifier.size(26.dp),
+          modifier = Modifier.size(BrowserDimensions.BottomIconSize),
         )
       }
 
@@ -453,10 +579,10 @@ fun BrowserBottomBar(
         modifier = Modifier.minimumInteractiveComponentSize().testTag("bottom_forward_button"),
       ) {
         Icon(
-          imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+          imageVector = ObsidianIcons.ChevronRight,
           contentDescription = stringResource(R.string.cd_forward),
           tint = if (canGoForward) BrowserColors.IconActive else BrowserColors.IconDisabled,
-          modifier = Modifier.size(26.dp),
+          modifier = Modifier.size(BrowserDimensions.BottomIconSize),
         )
       }
 
@@ -465,10 +591,10 @@ fun BrowserBottomBar(
         modifier = Modifier.minimumInteractiveComponentSize().testTag("bottom_home_button"),
       ) {
         Icon(
-          imageVector = Icons.Outlined.Home,
+          imageVector = ObsidianIcons.Home,
           contentDescription = stringResource(R.string.cd_home),
           tint = BrowserColors.IconActive,
-          modifier = Modifier.size(24.dp),
+          modifier = Modifier.size(BrowserDimensions.BottomIconSize),
         )
       }
 
@@ -484,10 +610,10 @@ fun BrowserBottomBar(
         modifier = Modifier.minimumInteractiveComponentSize().testTag("bottom_menu_button"),
       ) {
         Icon(
-          imageVector = Icons.Rounded.Menu,
+          imageVector = ObsidianIcons.Menu,
           contentDescription = stringResource(R.string.cd_menu),
           tint = BrowserColors.IconActive,
-          modifier = Modifier.size(24.dp),
+          modifier = Modifier.size(BrowserDimensions.BottomIconSize),
         )
       }
     }
@@ -521,9 +647,10 @@ fun BrowserTopHeader(
           modifier = Modifier.minimumInteractiveComponentSize().testTag("header_back_button"),
         ) {
           Icon(
-            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+            imageVector = ObsidianIcons.ArrowBack,
             contentDescription = stringResource(R.string.cd_back),
             tint = BrowserColors.IconActive,
+            modifier = Modifier.size(BrowserDimensions.StandardIconSize),
           )
         }
         Spacer(modifier = Modifier.width(BrowserDimensions.Space4))
@@ -544,6 +671,7 @@ fun BrowserTopHeader(
               imageVector = actionIcon,
               contentDescription = actionContentDescription,
               tint = BrowserColors.IconActive,
+              modifier = Modifier.size(BrowserDimensions.StandardIconSize),
             )
           }
         }
@@ -609,62 +737,245 @@ fun FindInPageBar(
   onPrevClick: () -> Unit,
   onNextClick: () -> Unit,
   onCloseClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
+  val focusRequester = remember { FocusRequester() }
+  val keyboardController = LocalSoftwareKeyboardController.current
+  val hasQuery = query.isNotEmpty()
+  val hasMatches = totalMatches > 0
+
+  LaunchedEffect(Unit) {
+    focusRequester.requestFocus()
+    keyboardController?.show()
+  }
+
   Surface(
-    modifier = Modifier.fillMaxWidth().testTag("find_in_page_bar"),
+    modifier = modifier.fillMaxWidth().testTag("find_in_page_bar"),
+    color = BrowserColors.SurfacePrimary,
+  ) {
+    Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(56.dp)
+            .padding(start = BrowserDimensions.Space16, end = BrowserDimensions.Space4),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        BasicTextField(
+          value = query,
+          onValueChange = onQueryChange,
+          singleLine = true,
+          textStyle = BrowserTypography.Body.copy(color = BrowserColors.TextPrimary),
+          cursorBrush = SolidColor(BrowserColors.AccentPrimary),
+          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+          keyboardActions =
+            KeyboardActions(
+              onSearch = {
+                if (hasQuery && hasMatches) {
+                  onNextClick()
+                }
+                keyboardController?.hide()
+              }
+            ),
+          modifier =
+            Modifier.weight(1f)
+              .padding(vertical = 8.dp)
+              .focusRequester(focusRequester)
+              .testTag("find_query_input"),
+          decorationBox = { inner ->
+            if (!hasQuery) {
+              Text(
+                text = stringResource(R.string.find_in_page_hint),
+                style = BrowserTypography.Body,
+                color = BrowserColors.TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            inner()
+          },
+        )
+        if (hasQuery) {
+          Text(
+            text =
+              if (hasMatches) {
+                stringResource(R.string.find_match_count, activeMatch, totalMatches)
+              } else {
+                stringResource(R.string.find_match_count, 0, 0)
+              },
+            style = BrowserTypography.Secondary.copy(fontFeatureSettings = "tnum"),
+            color = if (hasMatches) BrowserColors.TextSecondary else BrowserColors.DangerRed,
+            maxLines = 1,
+            modifier =
+              Modifier.padding(horizontal = BrowserDimensions.Space8).testTag("find_status"),
+          )
+        }
+        Box(
+          modifier =
+            Modifier.width(1.dp)
+              .height(24.dp)
+              .background(BrowserColors.BorderSubtle),
+        )
+        IconButton(
+          onClick = onPrevClick,
+          enabled = hasMatches,
+          modifier = Modifier.testTag("find_prev_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.KeyboardArrowUp,
+            contentDescription = stringResource(R.string.cd_previous_match),
+            tint = if (hasMatches) BrowserColors.IconActive else BrowserColors.IconDisabled,
+          )
+        }
+        IconButton(
+          onClick = onNextClick,
+          enabled = hasMatches,
+          modifier = Modifier.testTag("find_next_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = stringResource(R.string.cd_next_match),
+            tint = if (hasMatches) BrowserColors.IconActive else BrowserColors.IconDisabled,
+          )
+        }
+        IconButton(
+          onClick = {
+            keyboardController?.hide()
+            onCloseClick()
+          },
+          modifier = Modifier.testTag("find_close_button"),
+        ) {
+          Icon(
+            imageVector = ObsidianIcons.Close,
+            contentDescription = stringResource(R.string.cd_close_find),
+            tint = BrowserColors.IconActive,
+            modifier = Modifier.size(BrowserDimensions.StandardIconSize),
+          )
+        }
+      }
+      HorizontalDivider(
+        thickness = BrowserDimensions.BorderWidth,
+        color = BrowserColors.BorderSubtle,
+      )
+    }
+  }
+}
+
+@Composable
+fun PageZoomBar(
+  zoomPercent: Int,
+  onZoomChange: (Int) -> Unit,
+  onDecreaseClick: () -> Unit,
+  onIncreaseClick: () -> Unit,
+  onResetClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val clamped = PageZoomScriptBuilder.clampZoom(zoomPercent)
+  val presets = PageZoomScriptBuilder.ZOOM_PRESETS
+  val presetIndex = PageZoomScriptBuilder.nearestPresetIndex(clamped)
+  val canDecrease = clamped > PageZoomScriptBuilder.PAGE_ZOOM_MIN
+  val canIncrease = clamped < PageZoomScriptBuilder.PAGE_ZOOM_MAX
+  val isDefaultZoom = clamped == PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT
+
+  Surface(
+    modifier = modifier.fillMaxWidth().testTag("page_zoom_bar"),
+    shape = RoundedCornerShape(24.dp),
     color = BrowserColors.SurfacePrimary,
     border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.BorderSubtle),
+    shadowElevation = 6.dp,
   ) {
-    Row(
+    Column(
       modifier =
         Modifier.fillMaxWidth()
-          .padding(horizontal = BrowserDimensions.Space12, vertical = BrowserDimensions.Space4),
-      verticalAlignment = Alignment.CenterVertically,
+          .padding(
+            start = BrowserDimensions.Space16,
+            end = BrowserDimensions.Space8,
+            top = BrowserDimensions.Space8,
+            bottom = BrowserDimensions.Space8,
+          ),
     ) {
-      BasicTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        singleLine = true,
-        textStyle = BrowserTypography.Body.copy(color = BrowserColors.TextPrimary),
-        cursorBrush = SolidColor(BrowserColors.AccentPrimary),
-        modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-        decorationBox = { inner ->
-          if (query.isEmpty()) {
-            Text(
-              text = stringResource(R.string.find_in_page_hint),
-              style = BrowserTypography.Body,
-              color = BrowserColors.TextMuted,
-            )
-          }
-          inner()
-        },
-      )
-      Text(
-        text = if (totalMatches > 0) "$activeMatch/$totalMatches" else "0/0",
-        style = BrowserTypography.Secondary,
-        color = BrowserColors.TextSecondary,
-        modifier = Modifier.padding(horizontal = BrowserDimensions.Space8),
-      )
-      IconButton(onClick = onPrevClick, modifier = Modifier.size(40.dp)) {
-        Icon(
-          imageVector = Icons.Rounded.KeyboardArrowUp,
-          contentDescription = stringResource(R.string.cd_previous_match),
-          tint = BrowserColors.IconActive,
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = stringResource(R.string.page_zoom_title),
+          style = BrowserTypography.SectionTitle,
+          color = BrowserColors.TextPrimary,
         )
+        Spacer(modifier = Modifier.width(BrowserDimensions.Space8))
+        Text(
+          text = stringResource(R.string.page_zoom_percent, clamped),
+          style =
+            BrowserTypography.Body.copy(
+              fontWeight = FontWeight.SemiBold,
+              fontFeatureSettings = "tnum",
+            ),
+          color = if (isDefaultZoom) BrowserColors.TextSecondary else BrowserColors.AccentPrimary,
+          modifier = Modifier.testTag("page_zoom_value_text"),
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        TextButton(
+          onClick = onResetClick,
+          enabled = !isDefaultZoom,
+          modifier =
+            Modifier.minimumInteractiveComponentSize()
+              .testTag("page_zoom_reset_button"),
+        ) {
+          Text(
+            text = stringResource(R.string.page_zoom_reset),
+            style = BrowserTypography.ButtonLabel,
+            color = if (isDefaultZoom) BrowserColors.TextMuted else BrowserColors.AccentPrimary,
+          )
+        }
       }
-      IconButton(onClick = onNextClick, modifier = Modifier.size(40.dp)) {
-        Icon(
-          imageVector = Icons.Rounded.KeyboardArrowDown,
-          contentDescription = stringResource(R.string.cd_next_match),
-          tint = BrowserColors.IconActive,
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(end = BrowserDimensions.Space8),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        IconButton(
+          onClick = onDecreaseClick,
+          enabled = canDecrease,
+          modifier = Modifier.testTag("page_zoom_decrease_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Remove,
+            contentDescription = stringResource(R.string.cd_zoom_out),
+            tint = if (canDecrease) BrowserColors.IconActive else BrowserColors.IconDisabled,
+          )
+        }
+        Slider(
+          value = presetIndex.toFloat(),
+          onValueChange = { rawIndex ->
+            val idx = rawIndex.toInt().coerceIn(0, presets.lastIndex)
+            val nextPercent = presets[idx]
+            if (nextPercent != clamped) {
+              onZoomChange(nextPercent)
+            }
+          },
+          valueRange = 0f..presets.lastIndex.toFloat(),
+          steps = (presets.size - 2).coerceAtLeast(0),
+          colors =
+            SliderDefaults.colors(
+              thumbColor = BrowserColors.AccentPrimary,
+              activeTrackColor = BrowserColors.AccentPrimary,
+              inactiveTrackColor = BrowserColors.BorderSubtle,
+              activeTickColor = BrowserColors.BackgroundPrimary.copy(alpha = 0.5f),
+              inactiveTickColor = BrowserColors.TextMuted.copy(alpha = 0.45f),
+            ),
+          modifier = Modifier.weight(1f).testTag("page_zoom_slider"),
         )
-      }
-      IconButton(onClick = onCloseClick, modifier = Modifier.size(40.dp)) {
-        Icon(
-          imageVector = Icons.Rounded.Close,
-          contentDescription = stringResource(R.string.cd_close_find),
-          tint = BrowserColors.IconActive,
-        )
+        IconButton(
+          onClick = onIncreaseClick,
+          enabled = canIncrease,
+          modifier = Modifier.testTag("page_zoom_increase_button"),
+        ) {
+          Icon(
+            imageVector = ObsidianIcons.Add,
+            contentDescription = stringResource(R.string.cd_zoom_in),
+            tint = if (canIncrease) BrowserColors.IconActive else BrowserColors.IconDisabled,
+          )
+        }
       }
     }
   }
@@ -764,7 +1075,7 @@ fun BurnConfirmDialog(
     modifier = Modifier.testTag("burn_confirm_dialog"),
     icon = {
       Icon(
-        imageVector = Icons.Rounded.LocalFireDepartment,
+        imageVector = ObsidianIcons.Flame,
         contentDescription = null,
         tint = BrowserColors.FlameAccent,
         modifier = Modifier.size(32.dp),
@@ -882,7 +1193,7 @@ fun PrivateIsolationUnsupportedDialog(
     shape = RoundedCornerShape(BrowserDimensions.DialogRadius),
     icon = {
       Icon(
-        imageVector = Icons.Outlined.VisibilityOff,
+        imageVector = Icons.Rounded.VisibilityOff,
         contentDescription = null,
         tint = BrowserColors.FlameAccent,
         modifier = Modifier.size(30.dp),

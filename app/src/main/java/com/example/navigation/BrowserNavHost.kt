@@ -1,10 +1,18 @@
 package com.example.navigation
 
-import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -36,6 +44,31 @@ import kotlinx.serialization.Serializable
 @Serializable data object DataClearingSettingsRoute
 @Serializable data object AutomaticDataClearingRoute
 
+private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+private const val NAV_ENTER_MS = 220
+private const val NAV_EXIT_MS = 160
+private const val TABS_ENTER_MS = 190
+private const val TABS_EXIT_MS = 140
+
+private fun NavHostController.safeNavigate(fromEntry: NavBackStackEntry, route: Any) {
+  if (
+    fromEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+      currentBackStackEntry?.id == fromEntry.id
+  ) {
+    navigate(route)
+  }
+}
+
+private fun NavHostController.safePopBackStack(fromEntry: NavBackStackEntry) {
+  if (
+    fromEntry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+      currentBackStackEntry?.id == fromEntry.id &&
+      previousBackStackEntry != null
+  ) {
+    popBackStack()
+  }
+}
+
 @Composable
 fun BrowserNavHost(
   navController: NavHostController,
@@ -45,81 +78,141 @@ fun BrowserNavHost(
     navController = navController,
     startDestination = BrowserRoute,
     enterTransition = {
-      slideIntoContainer(
-        AnimatedContentTransitionScope.SlideDirection.Start,
-        animationSpec = tween(220),
-      ) + fadeIn(animationSpec = tween(180))
+      slideInHorizontally(
+        initialOffsetX = { (it * 0.18f).toInt() },
+        animationSpec = tween(NAV_ENTER_MS, easing = EmphasizedDecelerate),
+      ) + fadeIn(animationSpec = tween(NAV_ENTER_MS, easing = EmphasizedDecelerate))
     },
     exitTransition = {
-      slideOutOfContainer(
-        AnimatedContentTransitionScope.SlideDirection.Start,
-        animationSpec = tween(220),
-      ) + fadeOut(animationSpec = tween(150))
+      slideOutHorizontally(
+        targetOffsetX = { -(it * 0.08f).toInt() },
+        animationSpec = tween(NAV_EXIT_MS, easing = FastOutLinearInEasing),
+      ) + fadeOut(animationSpec = tween(NAV_EXIT_MS, easing = FastOutLinearInEasing))
     },
     popEnterTransition = {
-      slideIntoContainer(
-        AnimatedContentTransitionScope.SlideDirection.End,
-        animationSpec = tween(220),
-      ) + fadeIn(animationSpec = tween(180))
+      slideInHorizontally(
+        initialOffsetX = { -(it * 0.08f).toInt() },
+        animationSpec = tween(NAV_ENTER_MS, easing = EmphasizedDecelerate),
+      ) + fadeIn(animationSpec = tween(NAV_ENTER_MS, easing = EmphasizedDecelerate))
     },
     popExitTransition = {
-      slideOutOfContainer(
-        AnimatedContentTransitionScope.SlideDirection.End,
-        animationSpec = tween(220),
-      ) + fadeOut(animationSpec = tween(150))
+      slideOutHorizontally(
+        targetOffsetX = { (it * 0.18f).toInt() },
+        animationSpec = tween(NAV_EXIT_MS, easing = FastOutLinearInEasing),
+      ) + fadeOut(animationSpec = tween(NAV_EXIT_MS, easing = FastOutLinearInEasing))
     },
   ) {
-    composable<BrowserRoute> {
+    composable<BrowserRoute>(
+      exitTransition = {
+        if (targetState.destination.hasRoute<TabsRoute>()) {
+          fadeOut(animationSpec = tween(TABS_EXIT_MS, easing = FastOutLinearInEasing)) +
+            scaleOut(
+              targetScale = 0.96f,
+              animationSpec = tween(TABS_EXIT_MS, easing = FastOutLinearInEasing),
+            )
+        } else {
+          fadeOut(animationSpec = tween(NAV_EXIT_MS, easing = FastOutLinearInEasing))
+        }
+      },
+      popEnterTransition = {
+        if (initialState.destination.hasRoute<TabsRoute>()) {
+          fadeIn(animationSpec = tween(TABS_ENTER_MS, easing = EmphasizedDecelerate)) +
+            scaleIn(
+              initialScale = 0.96f,
+              animationSpec = tween(TABS_ENTER_MS, easing = EmphasizedDecelerate),
+            )
+        } else {
+          fadeIn(animationSpec = tween(NAV_ENTER_MS, easing = EmphasizedDecelerate))
+        }
+      },
+    ) { entry ->
       BrowserScreen(
         viewModel = viewModel,
-        onNavigateToTabs = { navController.navigate(TabsRoute) },
-        onNavigateToBookmarks = { navController.navigate(BookmarksRoute) },
-        onNavigateToHistory = { navController.navigate(HistoryRoute) },
-        onNavigateToDownloads = { navController.navigate(DownloadsRoute) },
-        onNavigateToSettings = { navController.navigate(SettingsRoute) },
-        onNavigateToAdBlockSettings = { navController.navigate(AdBlockSettingsRoute) },
-        onNavigateToDataClearingSettings = { navController.navigate(DataClearingSettingsRoute) },
+        onNavigateToTabs = { navController.safeNavigate(entry, TabsRoute) },
+        onNavigateToBookmarks = { navController.safeNavigate(entry, BookmarksRoute) },
+        onNavigateToHistory = { navController.safeNavigate(entry, HistoryRoute) },
+        onNavigateToDownloads = { navController.safeNavigate(entry, DownloadsRoute) },
+        onNavigateToSettings = { navController.safeNavigate(entry, SettingsRoute) },
+        onNavigateToAdBlockSettings = { navController.safeNavigate(entry, AdBlockSettingsRoute) },
+        onNavigateToDataClearingSettings = {
+          navController.safeNavigate(entry, DataClearingSettingsRoute)
+        },
       )
     }
 
-    composable<TabsRoute> {
+    composable<TabsRoute>(
+      enterTransition = {
+        fadeIn(animationSpec = tween(TABS_ENTER_MS, easing = EmphasizedDecelerate)) +
+          scaleIn(
+            initialScale = 0.94f,
+            animationSpec = tween(TABS_ENTER_MS, easing = EmphasizedDecelerate),
+          )
+      },
+      exitTransition = {
+        fadeOut(animationSpec = tween(TABS_EXIT_MS, easing = FastOutLinearInEasing)) +
+          scaleOut(
+            targetScale = 0.94f,
+            animationSpec = tween(TABS_EXIT_MS, easing = FastOutLinearInEasing),
+          )
+      },
+      popEnterTransition = {
+        fadeIn(animationSpec = tween(TABS_ENTER_MS, easing = EmphasizedDecelerate)) +
+          scaleIn(
+            initialScale = 0.94f,
+            animationSpec = tween(TABS_ENTER_MS, easing = EmphasizedDecelerate),
+          )
+      },
+      popExitTransition = {
+        fadeOut(animationSpec = tween(TABS_EXIT_MS, easing = FastOutLinearInEasing)) +
+          scaleOut(
+            targetScale = 0.94f,
+            animationSpec = tween(TABS_EXIT_MS, easing = FastOutLinearInEasing),
+          )
+      },
+    ) { entry ->
       TabsScreen(
         viewModel = viewModel,
-        onNavigateBack = { navController.popBackStack() },
+        onNavigateBack = { navController.safePopBackStack(entry) },
       )
     }
 
-    composable<BookmarksRoute> {
+    composable<BookmarksRoute> { entry ->
       BookmarksScreen(
         viewModel = viewModel,
-        onNavigateBack = { navController.popBackStack() },
+        onNavigateBack = { navController.safePopBackStack(entry) },
       )
     }
 
-    composable<HistoryRoute> {
+    composable<HistoryRoute> { entry ->
       HistoryScreen(
         viewModel = viewModel,
-        onNavigateBack = { navController.popBackStack() },
+        onNavigateBack = { navController.safePopBackStack(entry) },
       )
     }
 
-    composable<DownloadsRoute> {
+    composable<DownloadsRoute> { entry ->
       DownloadsScreen(
         viewModel = viewModel,
-        onNavigateBack = { navController.popBackStack() },
+        onNavigateBack = { navController.safePopBackStack(entry) },
       )
     }
 
-    composable<SettingsRoute> {
+    composable<SettingsRoute> { entry ->
       SettingsScreen(
         viewModel = viewModel,
-        onNavigateBack = { navController.popBackStack() },
-        onNavigateToCategory = { category -> navController.navigate(SettingsCategoryRoute(category.id)) },
-        onNavigateToAdBlockSettings = { navController.navigate(AdBlockSettingsRoute) },
-        onNavigateToFilterLists = { navController.navigate(FilterListsRoute) },
-        onNavigateToDataClearingSettings = { navController.navigate(DataClearingSettingsRoute) },
-        onNavigateToAutomaticDataClearing = { navController.navigate(AutomaticDataClearingRoute) },
-        onNavigateToDownloads = { navController.navigate(DownloadsRoute) },
+        onNavigateBack = { navController.safePopBackStack(entry) },
+        onNavigateToCategory = { category ->
+          navController.safeNavigate(entry, SettingsCategoryRoute(category.id))
+        },
+        onNavigateToAdBlockSettings = { navController.safeNavigate(entry, AdBlockSettingsRoute) },
+        onNavigateToFilterLists = { navController.safeNavigate(entry, FilterListsRoute) },
+        onNavigateToDataClearingSettings = {
+          navController.safeNavigate(entry, DataClearingSettingsRoute)
+        },
+        onNavigateToAutomaticDataClearing = {
+          navController.safeNavigate(entry, AutomaticDataClearingRoute)
+        },
+        onNavigateToDownloads = { navController.safeNavigate(entry, DownloadsRoute) },
       )
     }
 
@@ -128,43 +221,51 @@ fun BrowserNavHost(
       SettingsCategoryScreen(
         category = SettingsCategory.fromId(route.categoryId),
         viewModel = viewModel,
-        onNavigateBack = { navController.popBackStack() },
+        onNavigateBack = { navController.safePopBackStack(backStackEntry) },
         onBurnCompleted = { navController.popBackStack(BrowserRoute, inclusive = false) },
-        onNavigateToAdBlockSettings = { navController.navigate(AdBlockSettingsRoute) },
-        onNavigateToFilterLists = { navController.navigate(FilterListsRoute) },
-        onNavigateToDataClearingSettings = { navController.navigate(DataClearingSettingsRoute) },
-        onNavigateToAutomaticDataClearing = { navController.navigate(AutomaticDataClearingRoute) },
-        onNavigateToDownloads = { navController.navigate(DownloadsRoute) },
+        onNavigateToAdBlockSettings = {
+          navController.safeNavigate(backStackEntry, AdBlockSettingsRoute)
+        },
+        onNavigateToFilterLists = { navController.safeNavigate(backStackEntry, FilterListsRoute) },
+        onNavigateToDataClearingSettings = {
+          navController.safeNavigate(backStackEntry, DataClearingSettingsRoute)
+        },
+        onNavigateToAutomaticDataClearing = {
+          navController.safeNavigate(backStackEntry, AutomaticDataClearingRoute)
+        },
+        onNavigateToDownloads = { navController.safeNavigate(backStackEntry, DownloadsRoute) },
       )
     }
 
-    composable<DataClearingSettingsRoute> {
+    composable<DataClearingSettingsRoute> { entry ->
       DataClearingSettingsScreen(
         viewModel = viewModel,
-        onNavigateBack = { navController.popBackStack() },
-        onNavigateToAutomaticDataClearing = { navController.navigate(AutomaticDataClearingRoute) },
+        onNavigateBack = { navController.safePopBackStack(entry) },
+        onNavigateToAutomaticDataClearing = {
+          navController.safeNavigate(entry, AutomaticDataClearingRoute)
+        },
       )
     }
 
-    composable<AutomaticDataClearingRoute> {
+    composable<AutomaticDataClearingRoute> { entry ->
       AutomaticDataClearingSettingsScreen(
         viewModel = viewModel,
-        onNavigateBack = { navController.popBackStack() },
+        onNavigateBack = { navController.safePopBackStack(entry) },
       )
     }
 
-    composable<AdBlockSettingsRoute> {
+    composable<AdBlockSettingsRoute> { entry ->
       AdBlockSettingsScreen(
         viewModel = viewModel,
-        onNavigateBack = { navController.popBackStack() },
-        onNavigateToFilterLists = { navController.navigate(FilterListsRoute) },
+        onNavigateBack = { navController.safePopBackStack(entry) },
+        onNavigateToFilterLists = { navController.safeNavigate(entry, FilterListsRoute) },
       )
     }
 
-    composable<FilterListsRoute> {
+    composable<FilterListsRoute> { entry ->
       FilterListsScreen(
         viewModel = viewModel,
-        onNavigateBack = { navController.popBackStack() },
+        onNavigateBack = { navController.safePopBackStack(entry) },
       )
     }
   }

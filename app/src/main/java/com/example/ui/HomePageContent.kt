@@ -11,14 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -27,9 +25,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,12 +47,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import com.example.ui.components.ObsidianIcons
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp as lerpFloat
 import com.example.R
+import com.example.data.QuickAccessDefaults
+import com.example.data.QuickAccessShortcut
 import com.example.data.ShortcutEntity
 import com.example.ui.components.HorizontalNavStrip
+import com.example.ui.components.QuickAccessOptionsDialog
 import com.example.ui.components.ShortcutOptionsDialog
 import com.example.ui.components.ShortcutPageIndicator
 import com.example.ui.components.ShortcutTile
@@ -81,8 +86,19 @@ fun HomePageContent(
   onPageChanged: (Int) -> Unit = {},
   onEditShortcut: (id: Long, title: String, url: String) -> Unit = { _, _, _ -> },
   onMoveShortcut: (id: Long, delta: Int) -> Unit = { _, _ -> },
+  quickAccessShortcuts: List<QuickAccessShortcut> = QuickAccessDefaults.defaultItems(),
+  onDownloadsClick: () -> Unit = {},
+  onAddQuickAccessClick: () -> Unit = onAddShortcutClick,
+  onDeleteQuickAccess: (String) -> Unit = {},
+  onMoveQuickAccess: (id: String, delta: Int) -> Unit = { _, _ -> },
 ) {
+  if (isPrivate) {
+    IncognitoHomePage(modifier = modifier)
+    return
+  }
+
   var selectedShortcutForOptions by remember { mutableStateOf<ShortcutEntity?>(null) }
+  var selectedQuickAccessForOptions by remember { mutableStateOf<QuickAccessShortcut?>(null) }
   val coroutineScope = rememberCoroutineScope()
 
   Box(
@@ -94,57 +110,16 @@ fun HomePageContent(
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       HorizontalNavStrip(
+        items = quickAccessShortcuts,
         onBookmarksClick = onBookmarksClick,
         onHistoryClick = onHistoryClick,
-        onAddShortcutClick = onAddShortcutClick,
+        onDownloadsClick = onDownloadsClick,
+        onWebsiteClick = onShortcutClick,
+        onItemLongClick = { selectedQuickAccessForOptions = it },
+        onAddShortcutClick = onAddQuickAccessClick,
       )
 
-      if (isPrivate) {
-        Surface(
-          modifier =
-            Modifier.fillMaxWidth()
-              .padding(
-                horizontal = BrowserDimensions.ScreenHorizontalPadding,
-                vertical = BrowserDimensions.Space8,
-              )
-              .testTag("private_home_info_card"),
-          shape = RoundedCornerShape(BrowserDimensions.CardRadius),
-          color = BrowserColors.SurfaceElevated,
-          border = BorderStroke(BrowserDimensions.BorderWidth, BrowserColors.AccentPrimary.copy(alpha = 0.65f)),
-        ) {
-          Column(
-            modifier = Modifier.fillMaxWidth().padding(BrowserDimensions.Space12),
-            verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space4),
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(
-                imageVector = Icons.Outlined.VisibilityOff,
-                contentDescription = null,
-                tint = BrowserColors.AccentPrimary,
-                modifier = Modifier.size(18.dp),
-              )
-              Spacer(modifier = Modifier.width(BrowserDimensions.Space8))
-              Text(
-                text = stringResource(R.string.private_session_title),
-                style = BrowserTypography.SectionTitle,
-                color = BrowserColors.AccentPrimary,
-              )
-            }
-            Text(
-              text = stringResource(R.string.private_session_lifetime_desc),
-              style = BrowserTypography.Secondary,
-              color = BrowserColors.TextPrimary,
-            )
-            Text(
-              text = stringResource(R.string.private_session_network_disclaimer),
-              style = BrowserTypography.ShortcutLabel,
-              color = BrowserColors.TextSecondary,
-            )
-          }
-        }
-      } else {
-        Spacer(modifier = Modifier.height(BrowserDimensions.Space16))
-      }
+      Spacer(modifier = Modifier.height(BrowserDimensions.Space16))
 
       if (hasLoadedShortcuts || shortcuts.isNotEmpty()) {
         val pages = remember(shortcuts) { ShortcutPagination.buildShortcutPages(shortcuts) }
@@ -234,11 +209,6 @@ fun HomePageContent(
                   .testTag("shortcut_grid"),
             ) { pageIndex ->
               val page = pages[pageIndex]
-              val pageOffset =
-                abs((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
-                  .coerceIn(0f, 1f)
-              val pageAlpha = lerpFloat(1f, 0.72f, pageOffset)
-              val pageScale = lerpFloat(1f, 0.96f, pageOffset)
 
               LazyVerticalGrid(
                 columns = GridCells.Fixed(ShortcutPagination.GRID_COLUMNS),
@@ -246,7 +216,11 @@ fun HomePageContent(
                 modifier =
                   Modifier.fillMaxSize()
                     .graphicsLayer {
-                      alpha = pageAlpha
+                      val pageOffset =
+                        abs((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
+                          .coerceIn(0f, 1f)
+                      val pageScale = lerpFloat(1f, 0.96f, pageOffset)
+                      alpha = lerpFloat(1f, 0.72f, pageOffset)
                       scaleX = pageScale
                       scaleY = pageScale
                     }
@@ -353,5 +327,116 @@ fun HomePageContent(
         selectedShortcutForOptions = null
       },
     )
+  }
+
+  selectedQuickAccessForOptions?.let { item ->
+    val itemIndex = quickAccessShortcuts.indexOfFirst { it.id == item.id }
+    QuickAccessOptionsDialog(
+      shortcut = item,
+      canMoveEarlier = itemIndex > 0,
+      canMoveLater = itemIndex >= 0 && itemIndex < quickAccessShortcuts.lastIndex,
+      onDismiss = { selectedQuickAccessForOptions = null },
+      onMoveEarlier = {
+        onMoveQuickAccess(item.id, -1)
+        selectedQuickAccessForOptions = null
+      },
+      onMoveLater = {
+        onMoveQuickAccess(item.id, 1)
+        selectedQuickAccessForOptions = null
+      },
+      onDelete = {
+        onDeleteQuickAccess(item.id)
+        selectedQuickAccessForOptions = null
+      },
+    )
+  }
+}
+
+@Composable
+private fun IncognitoHomePage(
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier =
+      modifier
+        .fillMaxSize()
+        .background(BrowserColors.BackgroundPrimary)
+        .testTag("incognito_home_page"),
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      modifier =
+        Modifier.fillMaxSize()
+          .verticalScroll(rememberScrollState())
+          .padding(
+            horizontal = BrowserDimensions.Space24,
+            vertical = BrowserDimensions.Space32,
+          ),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+    ) {
+      Column(
+        modifier = Modifier.widthIn(max = 360.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Surface(
+          modifier = Modifier.size(84.dp),
+          shape = CircleShape,
+          color = BrowserColors.IncognitoContainer,
+          border = BorderStroke(1.dp, BrowserColors.IncognitoAccent.copy(alpha = 0.45f)),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = ObsidianIcons.Incognito,
+              contentDescription = null,
+              tint = BrowserColors.IncognitoAccent,
+              modifier = Modifier.size(44.dp),
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(BrowserDimensions.Space24))
+
+        Text(
+          text = stringResource(R.string.private_session_title),
+          style =
+            BrowserTypography.ScreenTitle.copy(
+              fontSize = 22.sp,
+              fontWeight = FontWeight.SemiBold,
+            ),
+          color = BrowserColors.TextPrimary,
+          textAlign = TextAlign.Center,
+        )
+
+        Spacer(modifier = Modifier.height(BrowserDimensions.Space12))
+
+        Column(
+          modifier = Modifier.fillMaxWidth().testTag("private_home_info_card"),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(BrowserDimensions.Space12),
+        ) {
+          Text(
+            text = stringResource(R.string.private_session_lifetime_desc),
+            style =
+              BrowserTypography.Body.copy(
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+              ),
+            color = BrowserColors.TextSecondary,
+            textAlign = TextAlign.Center,
+          )
+          Text(
+            text = stringResource(R.string.private_session_network_disclaimer),
+            style =
+              BrowserTypography.Secondary.copy(
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+              ),
+            color = BrowserColors.TextMuted,
+            textAlign = TextAlign.Center,
+          )
+        }
+      }
+    }
   }
 }

@@ -48,7 +48,8 @@ class DataClearingCoordinator(
     val sanitizedCategories =
       if (
         trigger == DataClearTrigger.AUTOMATIC_APP_EXIT ||
-          trigger == DataClearTrigger.AUTOMATIC_BACKGROUND
+          trigger == DataClearTrigger.AUTOMATIC_BACKGROUND ||
+          trigger == DataClearTrigger.AUTOMATIC_SCREEN_OFF
       ) {
         DataClearingPresets.sanitizeAutomaticCategories(categories)
       } else {
@@ -197,7 +198,8 @@ class DataClearingCoordinator(
           result.succeededCategories.isNotEmpty() &&
             (trigger == DataClearTrigger.FIRE_BUTTON ||
               trigger == DataClearTrigger.AUTOMATIC_APP_EXIT ||
-              trigger == DataClearTrigger.AUTOMATIC_BACKGROUND)
+              trigger == DataClearTrigger.AUTOMATIC_BACKGROUND ||
+              trigger == DataClearTrigger.AUTOMATIC_SCREEN_OFF)
         ) {
           try {
             withContext(ioDispatcher) { repository.setAppUsedSinceLastClear(false) }
@@ -213,6 +215,53 @@ class DataClearingCoordinator(
         engineController.setDataClearingInProgress(false)
         _isClearing.value = false
       }
+    }
+  }
+
+  suspend fun clearIoForTaskRemoval(categories: Set<DataClearCategory>): Set<DataClearCategory> {
+    val sanitizedCategories = DataClearingPresets.sanitizeAutomaticCategories(categories)
+    if (sanitizedCategories.isEmpty()) return emptySet()
+    val cleared = linkedSetOf<DataClearCategory>()
+    withContext(ioDispatcher) {
+      if (DataClearCategory.OPEN_TABS in sanitizedCategories) {
+        runCatching { repository.clearSavedTabs() }.onSuccess { cleared += DataClearCategory.OPEN_TABS }
+      }
+      if (DataClearCategory.BROWSING_HISTORY in sanitizedCategories) {
+        runCatching { repository.clearHistory() }.onSuccess { cleared += DataClearCategory.BROWSING_HISTORY }
+      }
+      if (DataClearCategory.SITE_STORAGE in sanitizedCategories) {
+        runCatching { clearingBackend.clearSiteStorageFilesOnly(context) }
+          .onSuccess { cleared += DataClearCategory.SITE_STORAGE }
+      }
+      if (DataClearCategory.CACHE in sanitizedCategories) {
+        runCatching { clearingBackend.clearAppAndWebCache(context) }
+          .onSuccess { cleared += DataClearCategory.CACHE }
+      }
+      if (DataClearCategory.DOWNLOAD_RECORDS in sanitizedCategories) {
+        runCatching { repository.clearDownloads() }
+          .onSuccess { cleared += DataClearCategory.DOWNLOAD_RECORDS }
+      }
+      if (DataClearCategory.COOKIES_AND_SITE_AUTH in sanitizedCategories) {
+        cleared += DataClearCategory.COOKIES_AND_SITE_AUTH
+      }
+      if (DataClearCategory.PRIVATE_SESSION in sanitizedCategories) {
+        cleared += DataClearCategory.PRIVATE_SESSION
+      }
+      runCatching { repository.setAppUsedSinceLastClear(false) }
+    }
+    return cleared
+  }
+
+  fun clearMainWebForTaskRemoval(categories: Set<DataClearCategory>) {
+    val sanitizedCategories = DataClearingPresets.sanitizeAutomaticCategories(categories)
+    if (sanitizedCategories.isEmpty()) return
+    val webRequest = WebDataClearRequest.fromCategories(sanitizedCategories)
+    engineController.setDataClearingInProgress(true)
+    try {
+      runCatching { engineController.prepareDataClearing(webRequest) }
+      runCatching { clearingBackend.clearCookiesAndSiteStorageOnMainSync(context, webRequest) }
+    } finally {
+      engineController.setDataClearingInProgress(false)
     }
   }
 

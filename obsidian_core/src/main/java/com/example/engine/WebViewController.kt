@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
@@ -14,6 +15,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.util.Log
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
@@ -33,6 +36,7 @@ import android.webkit.WebViewDatabase
 import androidx.annotation.VisibleForTesting
 import androidx.webkit.SafeBrowsingResponseCompat
 import androidx.webkit.ScriptHandler
+import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebResourceErrorCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewClientCompat
@@ -94,6 +98,7 @@ interface WebViewCallbacks {
   fun onProgressChanged(tabId: String, progress: Int)
   fun onTitleChanged(tabId: String, title: String)
   fun onNavigationStateChanged(tabId: String, canGoBack: Boolean, canGoForward: Boolean)
+  fun onVisitedUrlChanged(tabId: String, url: String, canGoBack: Boolean, canGoForward: Boolean) {}
   fun onPageError(tabId: String, errorDescription: String)
   fun onRendererProcessGone(tabId: String, didCrash: Boolean)
   fun onDownloadRequested(
@@ -175,15 +180,24 @@ class WebViewController(
   private val safeBrowsingReady = AtomicBoolean(false)
   private val thirdPartyCookieExceptions = ConcurrentHashMap<String, Boolean>()
   private val isPrivateTabs = ConcurrentHashMap<String, Boolean>()
+  private val privateCookieManagers = ConcurrentHashMap<String, CookieManager>()
   private val privateSessionCoordinator = PrivateSessionCoordinator()
   private val privacyScriptHandlers = ConcurrentHashMap<String, Pair<String, ScriptHandler>>()
   private val fingerprintScriptHandlers = ConcurrentHashMap<String, Pair<String, ScriptHandler>>()
+  private val desktopViewportScriptHandlers = ConcurrentHashMap<String, ScriptHandler>()
+  private val pageZoomScriptHandlers = ConcurrentHashMap<String, Pair<Int, ScriptHandler>>()
+  private val tabZoomPercents = ConcurrentHashMap<String, Int>()
+  private val hostZoomLevels = ConcurrentHashMap<String, Int>()
+  private val bypassCacheOnNextLoadTabs = ConcurrentHashMap.newKeySet<String>()
   private val siteFingerprintOverrides = ConcurrentHashMap<String, SiteFingerprintOverride>()
+  private val backHistoryFloorByTab = ConcurrentHashMap<String, Int>()
+  private val userInteractedWithPageTabs = ConcurrentHashMap<String, Boolean>()
 
   @Volatile private var currentWebRtcPolicy: WebRtcPolicy = WebRtcPolicy.RESTRICT_LOCAL_IP
   @Volatile private var currentFingerprintSettings: FingerprintProtectionSettings =
     FingerprintProtectionSettings()
   @Volatile private var latestDnsPrivacyStatus: DnsPrivacyStatus = DnsPrivacyStatus()
+  @Volatile private var appInForeground: Boolean = true
   private val dataClearingInProgress = AtomicBoolean(false)
 
   fun setDataClearingInProgress(inProgress: Boolean) {
@@ -309,8 +323,14 @@ class WebViewController(
   }
 
   private fun getPrivateCookieManagerForTab(tabId: String): CookieManager? {
+    privateCookieManagers[tabId]?.let { return it }
+    if (Looper.myLooper() != Looper.getMainLooper()) {
+      return null
+    }
     val profileName = getPrivateProfileNameForTab(tabId) ?: return null
-    return privacyBridge.getProfileCookieManager(profileName)
+    return privacyBridge.getProfileCookieManager(profileName)?.also { cm ->
+      privateCookieManagers[tabId] = cm
+    }
   }
 
   fun isThirdPartyCookiesAllowedForTab(tabId: String, host: String?): Boolean {
@@ -345,8 +365,156 @@ class WebViewController(
     thirdPartyCookieApplier(webView, allowThirdParty)
   }
 
-  private val desktopUserAgent =
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+  private val chromeVersionRegex = Regex("""Chrome/(\d+)""")
+  private val wikiMobileHostRegex = Regex("""^([a-z0-9-]+)\.m\.(wikipedia|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikivoyage)\.org$""", RegexOption.IGNORE_CASE)
+  private val mobileHostRewrites =
+    mapOf(
+      "m.youtube.com" to "www.youtube.com",
+      "m.facebook.com" to "www.facebook.com",
+      "mobile.facebook.com" to "www.facebook.com",
+      "mobile.twitter.com" to "x.com",
+      "mobile.x.com" to "x.com",
+      "m.reddit.com" to "www.reddit.com",
+      "m.imdb.com" to "www.imdb.com",
+      "m.ebay.com" to "www.ebay.com",
+      "m.twitch.tv" to "www.twitch.tv",
+      "m.linkedin.com" to "www.linkedin.com",
+      "m.soundcloud.com" to "soundcloud.com",
+      "m.aliexpress.com" to "www.aliexpress.com",
+      "m.yelp.com" to "www.yelp.com",
+      "m.bbc.com" to "www.bbc.com",
+      "m.bbc.co.uk" to "www.bbc.co.uk",
+    )
+
+  private fun resolveChromeMajorVersion(context: Context): String {
+    val defaultUa =
+      try {
+        WebSettings.getDefaultUserAgent(context)
+      } catch (_: Throwable) {
+        ""
+      }
+    return chromeVersionRegex.find(defaultUa)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+      ?: "134"
+  }
+
+  private fun resolveDesktopUserAgent(context: Context): String {
+    val major = resolveChromeMajorVersion(context)
+    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36"
+  }
+
+  private fun resolveDesktopUserAgentMetadata(context: Context): UserAgentMetadata {
+    val major = resolveChromeMajorVersion(context)
+    val fullVersion = "$major.0.0.0"
+    val brands =
+      listOf(
+        UserAgentMetadata.BrandVersion.Builder()
+          .setBrand("Chromium")
+          .setMajorVersion(major)
+          .setFullVersion(fullVersion)
+          .build(),
+        UserAgentMetadata.BrandVersion.Builder()
+          .setBrand("Google Chrome")
+          .setMajorVersion(major)
+          .setFullVersion(fullVersion)
+          .build(),
+        UserAgentMetadata.BrandVersion.Builder()
+          .setBrand("Not:A-Brand")
+          .setMajorVersion("99")
+          .setFullVersion("99.0.0.0")
+          .build(),
+      )
+    val builder =
+      UserAgentMetadata.Builder()
+        .setBrandVersionList(brands)
+        .setFullVersion(fullVersion)
+        .setPlatform("Linux")
+        .setPlatformVersion("")
+        .setArchitecture("x86")
+        .setModel("")
+        .setMobile(false)
+        .setBitness(64)
+        .setWow64(false)
+    try {
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA_FORM_FACTORS)) {
+        builder.setFormFactors(listOf(UserAgentMetadata.FORM_FACTOR_DESKTOP))
+      }
+    } catch (_: UnsupportedOperationException) {
+      // Safe fallback when WebView runtime lacks form-factors client hint support.
+    } catch (_: NoSuchMethodError) {
+      // Safe fallback on older WebView runtime versions.
+    }
+    return builder.build()
+  }
+
+  private fun normalizeUrlForDesktopMode(url: String): String {
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
+    val host = uri.host?.lowercase() ?: return url
+    val rewrittenHost =
+      mobileHostRewrites[host]
+        ?: wikiMobileHostRegex.find(host)?.let { match ->
+          "${match.groupValues[1]}.${match.groupValues[2]}.org"
+        }
+        ?: if (host == "www.youtube.com") host else return url
+    val uriBuilder = uri.buildUpon().authority(rewrittenHost)
+    if (rewrittenHost == "www.youtube.com" && uri.getQueryParameter("app") == null) {
+      uriBuilder.appendQueryParameter("app", "desktop")
+    }
+    return uriBuilder.build().toString()
+  }
+
+  private fun normalizeUrlForMobileMode(url: String): String {
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
+    val host = uri.host?.lowercase() ?: return url
+    if (host == "www.youtube.com" && uri.getQueryParameter("app") == "desktop") {
+      val cleanBuilder = uri.buildUpon().clearQuery()
+      uri.queryParameterNames.forEach { key ->
+        if (key != "app") {
+          uri.getQueryParameters(key).forEach { value ->
+            cleanBuilder.appendQueryParameter(key, value)
+          }
+        }
+      }
+      return cleanBuilder.build().toString()
+    }
+    return url
+  }
+
+  private fun applyDesktopUserAgentAndHints(
+    webView: WebView,
+    webSettings: WebSettings,
+    desktopMode: Boolean,
+  ) {
+    if (desktopMode) {
+      webSettings.userAgentString = resolveDesktopUserAgent(webView.context)
+      webSettings.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+      webSettings.useWideViewPort = true
+      webSettings.loadWithOverviewMode = true
+    } else {
+      webSettings.userAgentString = null
+      webSettings.layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+      webSettings.useWideViewPort = true
+      webSettings.loadWithOverviewMode = true
+    }
+    try {
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+        if (desktopMode) {
+          WebSettingsCompat.setUserAgentMetadata(
+            webSettings,
+            resolveDesktopUserAgentMetadata(webView.context),
+          )
+        } else {
+          WebSettingsCompat.setUserAgentMetadata(
+            webSettings,
+            UserAgentMetadata.Builder().build(),
+          )
+        }
+      }
+    } catch (_: UnsupportedOperationException) {
+      // Safe fallback when WebView APK boundary provider lacks client hints support.
+    } catch (_: NoSuchMethodError) {
+      // Safe fallback on older WebView runtime versions.
+    }
+  }
 
   val isSafeBrowsingFeatureSupported: Boolean
     get() =
@@ -524,9 +692,28 @@ class WebViewController(
     cosmeticController.clearTabContext(tabId)
     removePrivacyScriptHandler(tabId)
     removeFingerprintScriptHandler(tabId)
+    removeDesktopViewportScriptHandler(tabId)
+    removePageZoomScriptHandler(tabId)
+    tabZoomPercents.remove(tabId)
+    bypassCacheOnNextLoadTabs.remove(tabId)
     httpsUpgradeManager.clearTab(tabId)
     sslExceptionStore.clearTab(tabId)
     cancelPendingSafeBrowsingForTab(tabId)
+    backHistoryFloorByTab.remove(tabId)
+    userInteractedWithPageTabs.remove(tabId)
+  }
+
+  fun resetTabToHome(tabId: String) {
+    clearTabContext(tabId)
+    appliedConfigs.remove(tabId)
+    privateCookieManagers.remove(tabId)
+    webViews.remove(tabId)?.let { webView ->
+      destroyWebViewSafely(
+        webView = webView,
+        clearHistory = true,
+        clearCacheAndForm = isPrivateTabs[tabId] == true,
+      )
+    }
   }
 
   fun onAdBlockPolicyChanged(clearActiveDomOnDisabledTabs: Boolean = true) {
@@ -615,9 +802,17 @@ class WebViewController(
     val existing = webViews[tabId]
     if (existing != null) {
       (existing.parent as? ViewGroup)?.removeView(existing)
+      applyRendererPriority(existing)
+      try {
+        existing.onResume()
+      } catch (_: Throwable) {
+      }
       applySettings(tabId, existing, settings, desktopMode)
       return existing
     }
+
+    backHistoryFloorByTab[tabId] = 0
+    userInteractedWithPageTabs.remove(tabId)
 
     val webView =
       WebView(context).apply {
@@ -631,6 +826,28 @@ class WebViewController(
         )
         isFocusable = true
         isFocusableInTouchMode = true
+        isScrollbarFadingEnabled = true
+        applyRendererPriority(this)
+        setOnTouchListener { v, event ->
+          val wv = v as? WebView
+          if (
+            event.actionMasked == MotionEvent.ACTION_DOWN &&
+              (!wv?.url.isNullOrBlank() || topLevelPageUrls.containsKey(tabId))
+          ) {
+            userInteractedWithPageTabs[tabId] = true
+          }
+          false
+        }
+        setOnKeyListener { v, _, event ->
+          val wv = v as? WebView
+          if (
+            event.action == KeyEvent.ACTION_DOWN &&
+              (!wv?.url.isNullOrBlank() || topLevelPageUrls.containsKey(tabId))
+          ) {
+            userInteractedWithPageTabs[tabId] = true
+          }
+          false
+        }
 
         if (resolvedPrivateProfileName != null) {
           val attached = privacyBridge.attachPrivateProfile(this, resolvedPrivateProfileName)
@@ -638,10 +855,14 @@ class WebViewController(
             stopLoading()
             destroy()
             isPrivateTabs.remove(tabId)
+            privateCookieManagers.remove(tabId)
             privateSessionCoordinator.closePrivateTab(tabId)
             throw IllegalStateException(
               "Failed to attach isolated WebKit profile for private tab $tabId."
             )
+          }
+          privacyBridge.getProfileCookieManager(resolvedPrivateProfileName)?.let { cm ->
+            privateCookieManagers[tabId] = cm
           }
         }
         applySettings(tabId, this, settings, desktopMode)
@@ -704,6 +925,10 @@ class WebViewController(
                   method = method,
                   callbacks = callbacks,
                 )
+              }
+
+              if (request.hasGesture()) {
+                userInteractedWithPageTabs[tabId] = true
               }
 
               redirectTracker.recordMethod(tabId, method)
@@ -937,8 +1162,8 @@ class WebViewController(
                 if (navCheck is MainFrameNavigationDecision.Block) {
                   view?.stopLoading()
                   val prevBlocked = recentBlockedPageStartedUrls.put(tabId, url)
-                  if (view != null && view.canGoBack() && prevBlocked != url) {
-                    view.goBack()
+                  if (view != null && prevBlocked != url && resolveNavigableBackSteps(tabId, view) > 0) {
+                    goBack(tabId)
                   }
                   callbacks.onNavigationBlocked(
                     tabId = tabId,
@@ -972,38 +1197,71 @@ class WebViewController(
                   applyThirdPartyCookiePolicy(tabId, view, url)
                   syncPrivacyScriptForUrl(tabId, view, url, injectFallbackIfNeeded = true)
                   syncFingerprintScriptForTab(tabId, view, url, injectFallbackIfNeeded = true)
+                  if (appliedConfigs[tabId]?.desktopMode == true &&
+                    !documentStartBridge.isDocumentStartSupported
+                  ) {
+                    safeEvaluateJavascript(view, DesktopViewportScriptBuilder.buildEnableScript())
+                  }
+                  applyStoredZoomForUrl(tabId, view, url)
                   cosmeticController.onPageStarted(tabId, view, url)
                 }
                 callbacks.onPageStarted(tabId, url)
               }
               if (view != null) {
-                callbacks.onNavigationStateChanged(tabId, view.canGoBack(), view.canGoForward())
+                syncBackHistoryFloorIfLanding(tabId, view)
+                callbacks.onNavigationStateChanged(
+                  tabId,
+                  effectiveCanGoBack(tabId, view),
+                  view.canGoForward(),
+                )
               }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
               if (dataClearingInProgress.get()) return
+              if (view != null && bypassCacheOnNextLoadTabs.remove(tabId)) {
+                view.settings.cacheMode = WebSettings.LOAD_DEFAULT
+              }
               if (view != null && !url.isNullOrBlank()) {
                 redirectTracker.onPageCommitted(tabId, url)
                 if (WebViewRequestInterceptor.isHttpScheme(url)) {
                   topLevelPageUrls[tabId] = url
                 }
                 applyThirdPartyCookiePolicy(tabId, view, url)
+                if (appliedConfigs[tabId]?.desktopMode == true) {
+                  safeEvaluateJavascript(view, DesktopViewportScriptBuilder.buildEnableScript())
+                }
+                applyStoredZoomForUrl(tabId, view, url)
                 cosmeticController.onPageFinished(tabId, view, url)
+                syncBackHistoryFloorIfLanding(tabId, view)
                 callbacks.onPageFinished(
                   tabId = tabId,
                   url = url,
                   title = view.title?.takeIf { it.isNotBlank() } ?: UrlUtils.extractDisplayHost(url),
-                  canGoBack = view.canGoBack(),
+                  canGoBack = effectiveCanGoBack(tabId, view),
                   canGoForward = view.canGoForward(),
                 )
               }
             }
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+              if (dataClearingInProgress.get()) return
               if (view != null) {
+                val hasValidUrl =
+                  !url.isNullOrBlank() && !url.equals("about:blank", ignoreCase = true)
+                if (hasValidUrl && WebViewRequestInterceptor.isHttpScheme(url)) {
+                  topLevelPageUrls[tabId] = url!!
+                  lastSafeCommittedUrls[tabId] = url
+                }
                 cosmeticController.onVisitedHistoryUpdated(tabId, view, url)
-                callbacks.onNavigationStateChanged(tabId, view.canGoBack(), view.canGoForward())
+                syncBackHistoryFloorIfLanding(tabId, view)
+                val canGoBack = effectiveCanGoBack(tabId, view)
+                val canGoForward = view.canGoForward()
+                if (hasValidUrl) {
+                  callbacks.onVisitedUrlChanged(tabId, url!!, canGoBack, canGoForward)
+                } else {
+                  callbacks.onNavigationStateChanged(tabId, canGoBack, canGoForward)
+                }
               }
             }
 
@@ -1121,14 +1379,16 @@ class WebViewController(
               recentBlockedPageStartedUrls.remove(tabId)
               callbacksByTab.remove(tabId)
               tabHttpsModes.remove(tabId)
-              (view?.parent as? ViewGroup)?.removeView(view)
-              view?.stopLoading()
-              if (isPrivateTabs[tabId] == true) {
-                view?.clearHistory()
-                view?.clearCache(true)
-                view?.clearFormData()
+              backHistoryFloorByTab.remove(tabId)
+              userInteractedWithPageTabs.remove(tabId)
+              privateCookieManagers.remove(tabId)
+              if (view != null) {
+                (view.parent as? ViewGroup)?.removeView(view)
+                try {
+                  view.destroy()
+                } catch (_: Throwable) {
+                }
               }
-              view?.destroy()
               callbacks.onRendererProcessGone(tabId, didCrash)
               return true
             }
@@ -1372,6 +1632,9 @@ class WebViewController(
     description: String,
     callbacks: WebViewCallbacks,
   ) {
+    if (view != null && bypassCacheOnNextLoadTabs.remove(tabId)) {
+      view.settings.cacheMode = WebSettings.LOAD_DEFAULT
+    }
     val mode = tabHttpsModes[tabId] ?: HttpsUpgradeMode.STANDARD
     when (
       val decision =
@@ -1464,11 +1727,17 @@ class WebViewController(
     webSettings.setSupportMultipleWindows(true)
     webSettings.javaScriptCanOpenWindowsAutomatically = !settings.blockPopups
     webSettings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+      webSettings.offscreenPreRaster = true
+    }
     securityBridge.applySafeBrowsingEnabled(webSettings, settings.safeBrowsingEnabled)
     privacyBridge.disableAttributionReporting(webSettings)
     privacyBridge.disablePaymentRequestAndInstruments(webSettings)
 
-    webSettings.userAgentString = if (desktopMode) desktopUserAgent else null
+    applyDesktopUserAgentAndHints(webView, webSettings, desktopMode)
+    syncDesktopViewportScript(tabId, webView, desktopMode, injectLive = false)
+    val initialZoom = tabZoomPercents[tabId] ?: getPageZoomForHost(topLevelPageUrls[tabId])
+    syncPageZoomForWebView(tabId, webView, initialZoom, settings.javaScriptEnabled, injectLive = false)
 
     try {
       if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
@@ -1514,6 +1783,12 @@ class WebViewController(
         )
       }
     val webView = webViews[tabId]
+    val hasCommittedPage =
+      webView != null &&
+        (!webView.url.isNullOrBlank() || (webView.copyBackForwardList()?.size ?: 0) > 0)
+    if (hasCommittedPage) {
+      userInteractedWithPageTabs[tabId] = true
+    }
     val callbacks = callbacksByTab[tabId]
 
     val candidateHttpUrl =
@@ -1745,19 +2020,95 @@ class WebViewController(
     webView.reload()
   }
 
+  fun setDesktopMode(
+    tabId: String,
+    settings: BrowserSettings,
+    enabled: Boolean,
+    reloadIfLoaded: Boolean = true,
+  ) {
+    val webView = webViews[tabId] ?: return
+    appliedConfigs.remove(tabId)
+    applySettings(tabId, webView, settings, desktopMode = enabled)
+    syncDesktopViewportScript(tabId, webView, enabled, injectLive = true)
+    if (!reloadIfLoaded || dataClearingInProgress.get()) return
+    val currentUrl = webView.url ?: topLevelPageUrls[tabId]
+    if (!currentUrl.isNullOrBlank() && WebViewRequestInterceptor.isHttpScheme(currentUrl)) {
+      applyThirdPartyCookiePolicy(tabId, webView, currentUrl)
+      syncPrivacyScriptForUrl(tabId, webView, currentUrl)
+      syncFingerprintScriptForTab(
+        tabId = tabId,
+        webView = webView,
+        url = currentUrl,
+        desktopModeOverride = enabled,
+        pushLiveConfig = true,
+      )
+      cosmeticController.onNavigationRequested(tabId, webView, currentUrl)
+      val targetUrl =
+        if (enabled) normalizeUrlForDesktopMode(currentUrl)
+        else normalizeUrlForMobileMode(currentUrl)
+      bypassCacheOnNextLoadTabs.add(tabId)
+      webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+      if (targetUrl != currentUrl) {
+        topLevelPageUrls[tabId] = targetUrl
+        webView.loadUrl(targetUrl)
+      } else {
+        webView.reload()
+      }
+    }
+  }
+
   fun stopLoading(tabId: String) {
     webViews[tabId]?.stopLoading()
   }
 
   fun goBack(tabId: String): Boolean {
     val webView = webViews[tabId] ?: return false
-    return if (webView.canGoBack()) {
+    val steps = resolveNavigableBackSteps(tabId, webView)
+    if (steps <= 0) return false
+    return if (steps == 1) {
       webView.goBack()
+      true
+    } else if (webView.canGoBackOrForward(-steps)) {
+      webView.goBackOrForward(-steps)
       true
     } else {
       false
     }
   }
+
+  private fun syncBackHistoryFloorIfLanding(tabId: String, webView: WebView) {
+    if (userInteractedWithPageTabs[tabId] != true) {
+      val history = webView.copyBackForwardList()
+      val currentIndex = history?.currentIndex ?: -1
+      if (currentIndex >= 0) {
+        val prevFloor = backHistoryFloorByTab[tabId] ?: 0
+        if (currentIndex > prevFloor) {
+          backHistoryFloorByTab[tabId] = currentIndex
+        }
+      }
+    }
+  }
+
+  private fun resolveNavigableBackSteps(tabId: String, webView: WebView): Int {
+    if (!webView.canGoBack()) return 0
+    val history = webView.copyBackForwardList()
+    if (history == null || history.size == 0) {
+      return 0
+    }
+    val currentIndex = history.currentIndex
+    val floor = (backHistoryFloorByTab[tabId] ?: 0).coerceAtLeast(0)
+    if (currentIndex <= floor) return 0
+    for (idx in (currentIndex - 1) downTo floor) {
+      val itemUrl = history.getItemAtIndex(idx)?.url.orEmpty()
+      if (itemUrl.isNotBlank() && !itemUrl.equals("about:blank", ignoreCase = true)) {
+        return currentIndex - idx
+      }
+    }
+    return 0
+  }
+
+  private fun effectiveCanGoBack(tabId: String, webView: WebView): Boolean =
+    resolveNavigableBackSteps(tabId, webView) > 0
 
   fun goForward(tabId: String): Boolean {
     val webView = webViews[tabId] ?: return false
@@ -1786,11 +2137,63 @@ class WebViewController(
     webViews[tabId]?.clearMatches()
   }
 
+  fun setPageZoom(tabId: String, percent: Int, jsEnabled: Boolean = true) {
+    val clamped = PageZoomScriptBuilder.clampZoom(percent)
+    tabZoomPercents[tabId] = clamped
+    val url = topLevelPageUrls[tabId] ?: webViews[tabId]?.url
+    if (isPrivateTabs[tabId] != true) {
+      val host = normalizeZoomHost(url)
+      if (host != null) {
+        if (clamped == PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT) {
+          hostZoomLevels.remove(host)
+        } else {
+          hostZoomLevels[host] = clamped
+        }
+      }
+    }
+    val webView = webViews[tabId] ?: return
+    val effectiveJs = appliedConfigs[tabId]?.javaScriptEnabled ?: jsEnabled
+    syncPageZoomForWebView(tabId, webView, clamped, effectiveJs, injectLive = true)
+  }
+
+  fun getPageZoomForHost(url: String?): Int {
+    val host = normalizeZoomHost(url) ?: return PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT
+    return hostZoomLevels[host] ?: PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT
+  }
+
+  fun clearHostZoomLevels() {
+    hostZoomLevels.clear()
+  }
+
+  fun captureTabThumbnail(tabId: String): Bitmap? {
+    val webView = webViews[tabId] ?: return null
+    val viewWidth = webView.width
+    val viewHeight = webView.height
+    if (viewWidth <= 0 || viewHeight <= 0) return null
+    val targetWidth = 360
+    val scale = targetWidth.toFloat() / viewWidth.toFloat()
+    val targetHeight = (viewHeight * scale).toInt().coerceIn(200, 640)
+    return try {
+      val bitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+      val canvas = Canvas(bitmap)
+      canvas.scale(scale, scale)
+      canvas.translate(-webView.scrollX.toFloat(), -webView.scrollY.toFloat())
+      webView.draw(canvas)
+      bitmap
+    } catch (_: Throwable) {
+      null
+    }
+  }
+
   fun destroyTab(tabId: String) {
     popupStagingCoordinator.clearTab(tabId)
     cosmeticController.clearTabContext(tabId)
     removePrivacyScriptHandler(tabId)
     removeFingerprintScriptHandler(tabId)
+    removeDesktopViewportScriptHandler(tabId)
+    removePageZoomScriptHandler(tabId)
+    tabZoomPercents.remove(tabId)
+    bypassCacheOnNextLoadTabs.remove(tabId)
     httpsUpgradeManager.clearTab(tabId)
     sslExceptionStore.clearTab(tabId)
     cancelPendingSafeBrowsingForTab(tabId)
@@ -1802,16 +2205,16 @@ class WebViewController(
     popupApprovedTabUrls.remove(tabId)
     tabHttpsModes.remove(tabId)
     callbacksByTab.remove(tabId)
+    backHistoryFloorByTab.remove(tabId)
+    userInteractedWithPageTabs.remove(tabId)
+    privateCookieManagers.remove(tabId)
     val wasPrivate = isPrivateTabs.remove(tabId) == true || privateSessionCoordinator.hasPrivateTab(tabId)
     webViews.remove(tabId)?.let { webView ->
-      (webView.parent as? ViewGroup)?.removeView(webView)
-      webView.stopLoading()
-      if (wasPrivate) {
-        webView.clearHistory()
-        webView.clearCache(true)
-        webView.clearFormData()
-      }
-      webView.destroy()
+      destroyWebViewSafely(
+        webView = webView,
+        clearHistory = wasPrivate,
+        clearCacheAndForm = wasPrivate,
+      )
     }
     if (wasPrivate) {
       fingerprintSeedProvider.clearPrivateTab(tabId)
@@ -1828,6 +2231,13 @@ class WebViewController(
       cosmeticController.clearAll()
       removeAllPrivacyScriptHandlers()
       removeAllFingerprintScriptHandlers()
+      removeAllDesktopViewportScriptHandlers()
+      removeAllPageZoomScriptHandlers()
+      tabZoomPercents.clear()
+      if (request.clearSiteStorage || request.clearCookiesAndSiteAuth) {
+        hostZoomLevels.clear()
+      }
+      bypassCacheOnNextLoadTabs.clear()
       httpsUpgradeManager.clearAll()
       sslExceptionStore.clearAll()
       cancelAllPendingSafeBrowsing()
@@ -1839,22 +2249,18 @@ class WebViewController(
       popupApprovedTabUrls.clear()
       tabHttpsModes.clear()
       callbacksByTab.clear()
+      backHistoryFloorByTab.clear()
+      userInteractedWithPageTabs.clear()
+      privateCookieManagers.clear()
       val privateTabSnapshot = isPrivateTabs.filterValues { it }.keys.toSet()
       isPrivateTabs.clear()
       webViews.entries.toList().forEach { (tabId, webView) ->
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        webView.stopLoading()
         val wasPrivate = tabId in privateTabSnapshot || privateSessionCoordinator.hasPrivateTab(tabId)
-        if (request.clearBrowsingHistory || wasPrivate || request.clearPrivateSession) {
-          webView.clearHistory()
-        }
-        if (request.clearCache || wasPrivate || request.clearPrivateSession) {
-          webView.clearCache(true)
-        }
-        if (request.clearSiteStorage || wasPrivate || request.clearPrivateSession) {
-          webView.clearFormData()
-        }
-        webView.destroy()
+        destroyWebViewSafely(
+          webView = webView,
+          clearHistory = request.clearBrowsingHistory || wasPrivate || request.clearPrivateSession,
+          clearCacheAndForm = request.clearCache || request.clearSiteStorage || wasPrivate || request.clearPrivateSession,
+        )
       }
       webViews.clear()
       if (request.clearCookiesAndSiteAuth || request.clearSiteStorage) {
@@ -1875,6 +2281,7 @@ class WebViewController(
     }
     if (request.clearCookiesAndSiteAuth || request.clearSiteStorage) {
       fingerprintSeedProvider.rotateNormalSaltAndClearPrivate()
+      hostZoomLevels.clear()
     }
     if (request.clearCookiesAndSiteAuth) {
       sslExceptionStore.clearAll()
@@ -1957,6 +2364,10 @@ class WebViewController(
     cosmeticController.clearAll()
     removeAllPrivacyScriptHandlers()
     removeAllFingerprintScriptHandlers()
+    removeAllDesktopViewportScriptHandlers()
+    removeAllPageZoomScriptHandlers()
+    tabZoomPercents.clear()
+    bypassCacheOnNextLoadTabs.clear()
     fingerprintSeedProvider.clearAllPrivateTabs()
     httpsUpgradeManager.clearAll()
     sslExceptionStore.clearAll()
@@ -1969,17 +2380,18 @@ class WebViewController(
     popupApprovedTabUrls.clear()
     tabHttpsModes.clear()
     callbacksByTab.clear()
+    backHistoryFloorByTab.clear()
+    userInteractedWithPageTabs.clear()
+    privateCookieManagers.clear()
     val privateTabSnapshot = isPrivateTabs.filterValues { it }.keys.toSet()
     isPrivateTabs.clear()
     webViews.entries.toList().forEach { (tabId, webView) ->
-      (webView.parent as? ViewGroup)?.removeView(webView)
-      webView.stopLoading()
-      if (tabId in privateTabSnapshot || privateSessionCoordinator.hasPrivateTab(tabId)) {
-        webView.clearHistory()
-        webView.clearCache(true)
-        webView.clearFormData()
-      }
-      webView.destroy()
+      val wasPrivate = tabId in privateTabSnapshot || privateSessionCoordinator.hasPrivateTab(tabId)
+      destroyWebViewSafely(
+        webView = webView,
+        clearHistory = wasPrivate,
+        clearCacheAndForm = wasPrivate,
+      )
     }
     webViews.clear()
     val sessionProfileToDelete = privateSessionCoordinator.endSessionAll()
@@ -1989,13 +2401,69 @@ class WebViewController(
     cleanupOrphanedPrivateProfiles()
   }
 
+  fun onAppForegroundChanged(inForeground: Boolean) {
+    appInForeground = inForeground
+    val applyLifecycle = {
+      webViews.values.toList().forEach { webView ->
+        applyRendererPriority(webView)
+        try {
+          if (inForeground) webView.onResume() else webView.onPause()
+        } catch (_: Throwable) {
+        }
+      }
+    }
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      applyLifecycle()
+    } else {
+      Handler(Looper.getMainLooper()).post { applyLifecycle() }
+    }
+  }
+
+  private fun applyRendererPriority(webView: WebView) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      try {
+        if (appInForeground) {
+          webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        } else {
+          webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, true)
+        }
+      } catch (_: Throwable) {
+        // Safe fallback on Robolectric / unsupported WebView shadows.
+      }
+    }
+  }
+
+  private fun destroyWebViewSafely(
+    webView: WebView,
+    clearHistory: Boolean,
+    clearCacheAndForm: Boolean,
+  ) {
+    try {
+      webView.onPause()
+      (webView.parent as? ViewGroup)?.removeView(webView)
+      webView.stopLoading()
+      if (clearHistory) {
+        webView.clearHistory()
+      }
+      if (clearCacheAndForm) {
+        webView.clearCache(true)
+        webView.clearFormData()
+      }
+      webView.destroy()
+    } catch (_: Throwable) {
+    }
+  }
+
   private fun scheduleMainThreadPrivacySync(tabId: String, webView: WebView?, url: String?) {
     if (Looper.myLooper() == Looper.getMainLooper()) {
-      syncPrivacyScriptForUrl(tabId, webView, url, injectFallbackIfNeeded = false)
-      syncFingerprintScriptForTab(tabId, webView, url, injectFallbackIfNeeded = false)
+      val resolvedView = webViews[tabId] ?: return
+      if (webView != null && resolvedView !== webView) return
+      syncPrivacyScriptForUrl(tabId, resolvedView, url, injectFallbackIfNeeded = false)
+      syncFingerprintScriptForTab(tabId, resolvedView, url, injectFallbackIfNeeded = false)
     } else {
       Handler(Looper.getMainLooper()).post {
-        val resolvedView = webView ?: webViews[tabId]
+        val resolvedView = webViews[tabId] ?: return@post
+        if (webView != null && resolvedView !== webView) return@post
         syncPrivacyScriptForUrl(tabId, resolvedView, url, injectFallbackIfNeeded = false)
         syncFingerprintScriptForTab(tabId, resolvedView, url, injectFallbackIfNeeded = false)
       }
@@ -2157,6 +2625,125 @@ class WebViewController(
   private fun removeAllFingerprintScriptHandlers() {
     val keys = fingerprintScriptHandlers.keys.toList()
     keys.forEach(::removeFingerprintScriptHandler)
+  }
+
+  private fun syncDesktopViewportScript(
+    tabId: String,
+    webView: WebView,
+    desktopMode: Boolean,
+    injectLive: Boolean,
+  ) {
+    if (desktopMode) {
+      if (documentStartBridge.isDocumentStartSupported && !desktopViewportScriptHandlers.containsKey(tabId)) {
+        val handler =
+          documentStartBridge.addDocumentStartScript(
+            webView,
+            DesktopViewportScriptBuilder.buildEnableScript(),
+            setOf("*"),
+          )
+        if (handler != null) {
+          desktopViewportScriptHandlers[tabId] = handler
+        }
+      }
+      if (injectLive) {
+        safeEvaluateJavascript(webView, DesktopViewportScriptBuilder.buildEnableScript())
+      }
+    } else {
+      removeDesktopViewportScriptHandler(tabId)
+      if (injectLive) {
+        safeEvaluateJavascript(webView, DesktopViewportScriptBuilder.buildDisableScript())
+      }
+    }
+  }
+
+  private fun removeDesktopViewportScriptHandler(tabId: String) {
+    val removed = desktopViewportScriptHandlers.remove(tabId) ?: return
+    try {
+      removed.remove()
+    } catch (_: Throwable) {
+      // Safe fallback if handler was already removed or WebView destroyed.
+    }
+  }
+
+  private fun removeAllDesktopViewportScriptHandlers() {
+    val keys = desktopViewportScriptHandlers.keys.toList()
+    keys.forEach(::removeDesktopViewportScriptHandler)
+  }
+
+  private fun normalizeZoomHost(url: String?): String? {
+    if (url.isNullOrBlank()) return null
+    val host = UrlUtils.extractDisplayHost(url).trim().lowercase()
+    return host.takeIf { it.isNotEmpty() && !it.equals("about:blank", ignoreCase = true) }
+  }
+
+  private fun applyStoredZoomForUrl(tabId: String, webView: WebView, url: String) {
+    val jsEnabled = appliedConfigs[tabId]?.javaScriptEnabled ?: webView.settings.javaScriptEnabled
+    val resolvedZoom = if (isPrivateTabs[tabId] == true) {
+      tabZoomPercents[tabId] ?: PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT
+    } else {
+      getPageZoomForHost(url).also { tabZoomPercents[tabId] = it }
+    }
+    syncPageZoomForWebView(tabId, webView, resolvedZoom, jsEnabled, injectLive = true)
+  }
+
+  private fun syncPageZoomForWebView(
+    tabId: String,
+    webView: WebView,
+    percent: Int,
+    jsEnabled: Boolean,
+    injectLive: Boolean,
+  ) {
+    val clamped = PageZoomScriptBuilder.clampZoom(percent)
+    if (!jsEnabled) {
+      removePageZoomScriptHandler(tabId)
+      try {
+        webView.settings.textZoom = clamped
+      } catch (_: Throwable) {}
+      return
+    }
+    // Keep textZoom neutral when Blink CSS zoom is active so elements aren't double-scaled.
+    try {
+      if (webView.settings.textZoom != PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT) {
+        webView.settings.textZoom = PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT
+      }
+    } catch (_: Throwable) {}
+
+    val existing = pageZoomScriptHandlers[tabId]
+    if (clamped == PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT) {
+      if (existing != null) {
+        removePageZoomScriptHandler(tabId)
+      }
+      if (injectLive) {
+        safeEvaluateJavascript(webView, PageZoomScriptBuilder.buildApplyZoomScript(clamped))
+      }
+      return
+    }
+
+    val script = PageZoomScriptBuilder.buildApplyZoomScript(clamped)
+    if (documentStartBridge.isDocumentStartSupported && existing?.first != clamped) {
+      removePageZoomScriptHandler(tabId)
+      val handler = documentStartBridge.addDocumentStartScript(webView, script, setOf("*"))
+      if (handler != null) {
+        pageZoomScriptHandlers[tabId] = clamped to handler
+      }
+    }
+    if (injectLive) {
+      safeEvaluateJavascript(webView, script)
+    }
+  }
+
+  private fun removePageZoomScriptHandler(tabId: String) {
+    val removed = pageZoomScriptHandlers.remove(tabId)?.second ?: return
+    try {
+      removed.remove()
+    } catch (_: Throwable) {
+      // Safe fallback if handler was already removed or WebView destroyed.
+    }
+  }
+
+  private fun removeAllPageZoomScriptHandlers() {
+    val keys = pageZoomScriptHandlers.keys.toList()
+    keys.forEach(::removePageZoomScriptHandler)
   }
 
   private fun safeEvaluateJavascript(webView: WebView, script: String) {

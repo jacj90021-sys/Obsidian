@@ -5,6 +5,7 @@ import com.example.engine.security.FingerprintProtectionLevel
 import com.example.engine.security.HttpsUpgradeMode
 import com.example.engine.security.SiteFingerprintOverride
 import com.example.engine.security.WebRtcPolicy
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
@@ -81,6 +82,44 @@ class BrowserRepository(
   }
 
   suspend fun setHomeShortcutPage(page: Int) = preferences.setHomeShortcutPage(page)
+
+  suspend fun addQuickAccessShortcut(title: String, url: String) {
+    val cleanTitle = title.trim()
+    val cleanUrl = url.trim()
+    if (cleanTitle.isBlank() || cleanUrl.isBlank()) return
+    preferences.updateQuickAccessShortcuts { current ->
+      current +
+        QuickAccessShortcut(
+          id = UUID.randomUUID().toString(),
+          title = cleanTitle,
+          target = cleanUrl,
+          kind = QuickAccessKind.WEBSITE,
+        )
+    }
+  }
+
+  suspend fun deleteQuickAccessShortcut(id: String) {
+    preferences.updateQuickAccessShortcuts { current ->
+      current.filterNot { it.id == id }
+    }
+  }
+
+  suspend fun moveQuickAccessShortcut(id: String, delta: Int): Int? {
+    if (delta == 0) return null
+    var movedTo: Int? = null
+    preferences.updateQuickAccessShortcuts { current ->
+      val mutable = current.toMutableList()
+      val fromIndex = mutable.indexOfFirst { it.id == id }
+      if (fromIndex < 0) return@updateQuickAccessShortcuts current
+      val toIndex = (fromIndex + delta).coerceIn(0, mutable.lastIndex)
+      if (fromIndex == toIndex) return@updateQuickAccessShortcuts current
+      val item = mutable.removeAt(fromIndex)
+      mutable.add(toIndex, item)
+      movedTo = toIndex
+      mutable
+    }
+    return movedTo
+  }
 
   suspend fun toggleBookmark(title: String, url: String): Boolean {
     val existing = dao.findBookmarkByUrl(url)
@@ -197,6 +236,9 @@ class BrowserRepository(
   suspend fun setAutoClearWhen(option: DataClearWhenOption) =
     preferences.setAutoClearWhen(option)
 
+  suspend fun setAutoClearScreenOff(option: DataClearScreenOffOption) =
+    preferences.setAutoClearScreenOff(option)
+
   suspend fun isAppUsedSinceLastClear(): Boolean = preferences.isAppUsedSinceLastClear()
 
   suspend fun setAppUsedSinceLastClear(used: Boolean) = preferences.setAppUsedSinceLastClear(used)
@@ -205,6 +247,11 @@ class BrowserRepository(
 
   suspend fun setAppBackgroundedElapsedMs(elapsedMs: Long?) =
     preferences.setAppBackgroundedElapsedMs(elapsedMs)
+
+  suspend fun getAppScreenOffElapsedMs(): Long = preferences.getAppScreenOffElapsedMs()
+
+  suspend fun setAppScreenOffElapsedMs(elapsedMs: Long?) =
+    preferences.setAppScreenOffElapsedMs(elapsedMs)
 
   suspend fun getLastExecutedClearWorkerId(): String = preferences.getLastExecutedClearWorkerId()
 

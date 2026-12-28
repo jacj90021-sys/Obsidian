@@ -849,6 +849,11 @@ object FingerprintProtectionScriptBuilder {
               if ('wow64' in copy) copy.wow64 = false;
               if ('platform' in copy) copy.platform = state.desktop ? 'Linux' : 'Android';
               if ('mobile' in copy) copy.mobile = !state.desktop;
+              if (state.desktop) {
+                if ('architecture' in copy) copy.architecture = 'x86';
+                if ('bitness' in copy) copy.bitness = '64';
+                if ('formFactors' in copy) copy.formFactors = ['Desktop'];
+              }
               if ('platformVersion' in copy) {
                 if (state.cfg.strict) {
                   copy.platformVersion = '';

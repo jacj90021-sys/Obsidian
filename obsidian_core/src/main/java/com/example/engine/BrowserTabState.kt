@@ -15,6 +15,7 @@ data class BrowserTabState(
   val errorMessage: String? = null,
   val webViewGeneration: Int = 0,
   val rendererCrashCount: Int = 0,
+  val pageZoomPercent: Int = PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT,
 ) {
   val isHomePage: Boolean
     get() = url.isNullOrBlank()

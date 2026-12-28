@@ -31,8 +31,9 @@ object BrowserDimensions {
   val TopHeaderHeight = 56.dp
   val ShortcutTileSize = 60.dp
   val QuickNavAddButtonSize = 36.dp
-  val TopIconSize = 22.dp
-  val BottomIconSize = 22.dp
-  val ChipIconSize = 18.dp
+  val StandardIconSize = 24.dp
+  val TopIconSize = 24.dp
+  val BottomIconSize = 24.dp
+  val ChipIconSize = 20.dp
   val ProgressBarHeight = 2.5.dp
 }

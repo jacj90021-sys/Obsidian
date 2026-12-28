@@ -1,17 +1,22 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,18 +27,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Public
+import com.example.ui.components.ObsidianIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -51,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -88,8 +92,13 @@ fun AdBlockSettingsScreen(
   var showAddSiteDialog by remember { mutableStateOf(false) }
   var showClearExceptionsDialog by remember { mutableStateOf(false) }
 
+  val layoutDirection = LocalLayoutDirection.current
+  val navBarPadding = WindowInsets.navigationBars.asPaddingValues()
+
   Scaffold(
-    containerColor = BrowserColors.BackgroundPrimary,
+    modifier = Modifier.fillMaxSize(),
+    containerColor = MaterialTheme.colorScheme.background,
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
       BrowserTopHeader(
         title = stringResource(R.string.adblock_protection),
@@ -98,16 +107,23 @@ fun AdBlockSettingsScreen(
     },
   ) { innerPadding ->
     Box(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier =
+        Modifier.fillMaxSize()
+          .background(MaterialTheme.colorScheme.background)
+          .padding(top = innerPadding.calculateTopPadding()),
       contentAlignment = Alignment.TopCenter,
     ) {
       LazyColumn(
         modifier =
           Modifier.widthIn(max = 640.dp)
             .fillMaxSize()
-            .navigationBarsPadding()
             .testTag("adblock_settings_list"),
-        contentPadding = PaddingValues(bottom = BrowserDimensions.Space24),
+        contentPadding =
+          PaddingValues(
+            start = navBarPadding.calculateStartPadding(layoutDirection),
+            end = navBarPadding.calculateEndPadding(layoutDirection),
+            bottom = BrowserDimensions.Space24 + navBarPadding.calculateBottomPadding(),
+          ),
       ) {
         item(key = "global_protection") {
           GlobalProtectionSection(
@@ -127,7 +143,7 @@ fun AdBlockSettingsScreen(
                 "${adBlock.enabledListCount} of ${adBlock.filterLists.size} enabled · Updated ${formatSyncTimestamp(adBlock.lastSuccessfulUpdateAt)}"
             }
           SettingsNavigationRow(
-            icon = Icons.Outlined.FilterList,
+            icon = Icons.Rounded.FilterList,
             title = stringResource(R.string.adblock_filter_lists_title),
             subtitle = subtitle,
             onClick = onNavigateToFilterLists,
@@ -190,7 +206,7 @@ fun AdBlockSettingsScreen(
                   .testTag("add_site_exception_button"),
             ) {
               Icon(
-                imageVector = Icons.Rounded.Add,
+                imageVector = ObsidianIcons.Add,
                 contentDescription = null,
                 tint = BrowserColors.AccentPrimary,
                 modifier = Modifier.size(18.dp),
@@ -215,7 +231,7 @@ fun AdBlockSettingsScreen(
                   .testTag("site_exceptions_empty_state"),
             ) {
               EmptyStateView(
-                icon = Icons.Outlined.Public,
+                icon = Icons.Rounded.Public,
                 title = stringResource(R.string.adblock_no_exceptions_title),
                 subtitle = stringResource(R.string.adblock_no_exceptions_subtitle),
               )
@@ -325,10 +341,10 @@ private fun GlobalProtectionSection(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Icon(
-        imageVector = if (isEnabled) Icons.Rounded.Shield else Icons.Outlined.Shield,
+        imageVector = if (isEnabled) ObsidianIcons.ShieldCheck else ObsidianIcons.ShieldOff,
         contentDescription = null,
         tint = statusColor,
-        modifier = Modifier.size(22.dp),
+        modifier = Modifier.size(BrowserDimensions.StandardIconSize),
       )
       Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
       Column(modifier = Modifier.weight(1f)) {
@@ -479,10 +495,10 @@ private fun SiteExceptionRow(
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Icon(
-      imageVector = Icons.Outlined.Public,
+      imageVector = Icons.Rounded.Public,
       contentDescription = null,
       tint = BrowserColors.FlameAccent,
-      modifier = Modifier.size(20.dp),
+      modifier = Modifier.size(BrowserDimensions.StandardIconSize),
     )
     Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
     Column(modifier = Modifier.weight(1f)) {
@@ -510,9 +526,10 @@ private fun SiteExceptionRow(
           .testTag("remove_site_exception_${policy.hostname}"),
     ) {
       Icon(
-        imageVector = Icons.Rounded.Close,
+        imageVector = ObsidianIcons.Close,
         contentDescription = stringResource(R.string.cd_remove_site_exception),
         tint = BrowserColors.TextSecondary,
+        modifier = Modifier.size(BrowserDimensions.StandardIconSize),
       )
     }
   }

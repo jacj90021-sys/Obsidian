@@ -1,7 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,8 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
@@ -42,19 +42,19 @@ fun SettingsSectionHeader(
     text = title,
     style =
       BrowserTypography.Secondary.copy(
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
         letterSpacing = 0.2.sp,
       ),
-    color = BrowserColors.AccentPrimary,
+    color = BrowserColors.TextSecondary,
     modifier =
       modifier
         .fillMaxWidth()
         .padding(
           start = BrowserDimensions.ScreenHorizontalPadding,
           end = BrowserDimensions.ScreenHorizontalPadding,
-          top = 10.dp,
-          bottom = 4.dp,
+          top = 18.dp,
+          bottom = 6.dp,
         ),
   )
 }
@@ -62,10 +62,60 @@ fun SettingsSectionHeader(
 @Composable
 fun SettingsGroupDivider(modifier: Modifier = Modifier) {
   HorizontalDivider(
-    modifier = modifier.padding(vertical = 2.dp),
-    thickness = 0.8.dp,
-    color = BrowserColors.BorderSubtle.copy(alpha = 0.6f),
+    modifier = modifier.padding(vertical = 6.dp),
+    thickness = 0.5.dp,
+    color = BrowserColors.BorderSubtle.copy(alpha = 0.55f),
   )
+}
+
+/**
+ * Minimal flat container for grouped settings rows — sits directly on the screen
+ * background without card borders or tinted boxes, matching classic minimal browser settings.
+ */
+@Composable
+fun SettingsCard(
+  modifier: Modifier = Modifier,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  Column(modifier = modifier.fillMaxWidth(), content = content)
+}
+
+@Composable
+fun SettingsCardDivider(
+  modifier: Modifier = Modifier,
+  startIndent: Boolean = true,
+) {
+  HorizontalDivider(
+    modifier =
+      modifier.padding(
+        start = if (startIndent) 56.dp else BrowserDimensions.Space16,
+        end = BrowserDimensions.Space16,
+      ),
+    thickness = 0.5.dp,
+    color = BrowserColors.BorderSubtle.copy(alpha = 0.45f),
+  )
+}
+
+/**
+ * Bare monochrome icon slot aligned to the 24dp keyline (16dp padding + 24dp icon + 16dp gap = 56dp).
+ */
+@Composable
+fun SettingsIconBadge(
+  icon: ImageVector,
+  iconTint: Color,
+  @Suppress("UNUSED_PARAMETER") containerColor: Color = Color.Transparent,
+) {
+  Box(
+    modifier = Modifier.size(24.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = iconTint,
+      modifier = Modifier.size(24.dp),
+    )
+  }
 }
 
 @Composable
@@ -79,6 +129,7 @@ fun SettingsNavigationRow(
   showChevron: Boolean = true,
   enabled: Boolean = true,
   iconTint: Color? = null,
+  @Suppress("UNUSED_PARAMETER") iconContainerColor: Color? = null,
   titleColor: Color? = null,
   chevronContentDescription: String? = null,
 ) {
@@ -94,23 +145,22 @@ fun SettingsNavigationRow(
       titleColor != null -> titleColor
       else -> BrowserColors.TextPrimary
     }
+  val hasSubtitle = !subtitle.isNullOrBlank()
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .heightIn(min = 48.dp)
+        .heightIn(min = if (hasSubtitle) 60.dp else 52.dp)
         .clickable(enabled = enabled, onClick = onClick)
         .padding(
-          horizontal = BrowserDimensions.ScreenHorizontalPadding,
-          vertical = 8.dp,
+          horizontal = BrowserDimensions.Space16,
+          vertical = if (hasSubtitle) 12.dp else 10.dp,
         ),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = resolvedIconTint,
-      modifier = Modifier.size(22.dp),
+    SettingsIconBadge(
+      icon = icon,
+      iconTint = resolvedIconTint,
     )
     Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
     Column(modifier = Modifier.weight(1f)) {
@@ -121,11 +171,14 @@ fun SettingsNavigationRow(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-      if (!subtitle.isNullOrBlank()) {
+      if (hasSubtitle) {
         Text(
           text = subtitle,
           style = BrowserTypography.Secondary,
           color = if (enabled) BrowserColors.TextSecondary else BrowserColors.TextMuted,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.padding(top = 2.dp),
         )
       }
     }
@@ -142,7 +195,7 @@ fun SettingsNavigationRow(
     if (showChevron) {
       Spacer(modifier = Modifier.width(BrowserDimensions.Space4))
       Icon(
-        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        imageVector = ObsidianIcons.ChevronRight,
         contentDescription = chevronContentDescription ?: title,
         tint = BrowserColors.TextMuted,
         modifier = Modifier.size(20.dp),
@@ -162,27 +215,32 @@ fun SettingsToggleRow(
   enabled: Boolean = true,
   switchTestTag: String? = null,
   indentStart: Boolean = false,
+  iconTint: Color? = null,
+  @Suppress("UNUSED_PARAMETER") iconContainerColor: Color? = null,
 ) {
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .heightIn(min = 48.dp)
+        .heightIn(min = 56.dp)
         .clickable(enabled = enabled) { onCheckedChange(!checked) }
         .padding(
-          start = if (indentStart) 54.dp else BrowserDimensions.ScreenHorizontalPadding,
-          end = BrowserDimensions.ScreenHorizontalPadding,
-          top = 8.dp,
-          bottom = 8.dp,
+          start = if (indentStart) 56.dp else BrowserDimensions.Space16,
+          end = BrowserDimensions.Space16,
+          top = 10.dp,
+          bottom = 10.dp,
         ),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (icon != null) {
-      Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = if (enabled) BrowserColors.IconSecondary else BrowserColors.IconDisabled,
-        modifier = Modifier.size(22.dp),
+      SettingsIconBadge(
+        icon = icon,
+        iconTint =
+          when {
+            !enabled -> BrowserColors.IconDisabled
+            iconTint != null -> iconTint
+            else -> BrowserColors.IconSecondary
+          },
       )
       Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
     }
@@ -197,6 +255,7 @@ fun SettingsToggleRow(
           text = subtitle,
           style = BrowserTypography.Secondary,
           color = if (enabled) BrowserColors.TextSecondary else BrowserColors.TextMuted,
+          modifier = Modifier.padding(top = 2.dp),
         )
       }
     }
@@ -235,26 +294,25 @@ fun SettingsStatusRow(
   trailingLabel: String? = null,
   trailingColor: Color = BrowserColors.TextSecondary,
   iconTint: Color? = null,
+  @Suppress("UNUSED_PARAMETER") iconContainerColor: Color? = null,
   onClick: (() -> Unit)? = null,
 ) {
   val baseModifier =
     modifier
       .fillMaxWidth()
-      .heightIn(min = 52.dp)
+      .heightIn(min = 56.dp)
       .let { if (onClick != null) it.clickable(onClick = onClick) else it }
       .padding(
-        horizontal = BrowserDimensions.ScreenHorizontalPadding,
-        vertical = 10.dp,
+        horizontal = BrowserDimensions.Space16,
+        vertical = 12.dp,
       )
   Row(
     modifier = baseModifier,
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = iconTint ?: BrowserColors.IconSecondary,
-      modifier = Modifier.size(22.dp),
+    SettingsIconBadge(
+      icon = icon,
+      iconTint = iconTint ?: BrowserColors.IconSecondary,
     )
     Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
     Column(modifier = Modifier.weight(1f)) {
@@ -267,6 +325,7 @@ fun SettingsStatusRow(
         text = subtitle,
         style = BrowserTypography.Secondary,
         color = BrowserColors.TextSecondary,
+        modifier = Modifier.padding(top = 2.dp),
       )
     }
     if (!trailingLabel.isNullOrBlank()) {
@@ -297,8 +356,8 @@ fun SettingsRadioRow(
         .heightIn(min = 48.dp)
         .clickable(onClick = onClick)
         .padding(
-          start = if (indentStart) 54.dp else BrowserDimensions.ScreenHorizontalPadding,
-          end = BrowserDimensions.ScreenHorizontalPadding,
+          start = if (indentStart) 56.dp else BrowserDimensions.Space16,
+          end = BrowserDimensions.Space16,
           top = 8.dp,
           bottom = 8.dp,
         ),
@@ -315,6 +374,7 @@ fun SettingsRadioRow(
           text = subtitle,
           style = BrowserTypography.Secondary,
           color = BrowserColors.TextSecondary,
+          modifier = Modifier.padding(top = 2.dp),
         )
       }
     }

@@ -1,6 +1,7 @@
 package com.example.engine
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.view.View
 import com.example.data.BrowserSettings
 import com.example.data.DataClearCategory
@@ -115,9 +116,20 @@ interface BrowserEngineController {
 
   fun reload(tabId: String)
 
+  fun setDesktopMode(
+    tabId: String,
+    settings: BrowserSettings,
+    enabled: Boolean,
+    reloadIfLoaded: Boolean = true,
+  ) {}
+
   fun stopLoading(tabId: String)
 
   fun clearTabContext(tabId: String)
+
+  fun resetTabToHome(tabId: String) {
+    clearTabContext(tabId)
+  }
 
   fun destroyTab(tabId: String)
 
@@ -152,6 +164,12 @@ interface BrowserEngineController {
 
   fun clearFindMatches(tabId: String)
 
+  fun setPageZoom(tabId: String, percent: Int, jsEnabled: Boolean = true) {}
+
+  fun getPageZoomForHost(url: String?): Int = PageZoomScriptBuilder.PAGE_ZOOM_DEFAULT
+
+  fun clearHostZoomLevels() {}
+
   fun allowSslExceptionForTabSession(tabId: String, info: SslErrorInfo)
 
   fun allowHttpForTabSession(tabId: String, httpUrl: String)
@@ -159,4 +177,8 @@ interface BrowserEngineController {
   fun resolveSafeBrowsingWarning(tabId: String, requestId: Long, proceed: Boolean)
 
   fun getCommittedUrl(tabId: String): String?
+
+  fun captureTabThumbnail(tabId: String): Bitmap? = null
+
+  fun onAppForegroundChanged(inForeground: Boolean) {}
 }

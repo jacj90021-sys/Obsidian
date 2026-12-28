@@ -14,6 +14,7 @@ import android.webkit.WebViewDatabase
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 import com.example.data.DownloadEntity
+import com.example.data.WebDataClearRequest
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executor
@@ -32,12 +33,72 @@ interface DataClearingBackend {
   suspend fun clearAppAndWebCache(context: Context)
 
   suspend fun clearDownloadedFiles(context: Context, downloads: List<DownloadEntity>)
+
+  fun clearCookiesAndSiteStorageOnMainSync(context: Context, request: WebDataClearRequest) {}
+
+  suspend fun clearSiteStorageFilesOnly(context: Context) {}
 }
 
 class AndroidDataClearingBackend(
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
   private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : DataClearingBackend {
+
+  private fun isDeleteBrowsingDataSupported(): Boolean =
+    try {
+      WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)
+    } catch (_: Throwable) {
+      false
+    }
+
+  @SuppressLint("RequiresFeature")
+  override fun clearCookiesAndSiteStorageOnMainSync(
+    context: Context,
+    request: WebDataClearRequest,
+  ) {
+    if (request.clearCookiesAndSiteAuth) {
+      val cookieManager = CookieManager.getInstance()
+      cookieManager.removeAllCookies(null)
+      cookieManager.flush()
+      WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
+      try {
+        GeolocationPermissions.getInstance().clearAll()
+      } catch (_: UnsupportedOperationException) {
+        // Headless/Robolectric environments without an active Chromium WebView provider.
+      }
+    }
+    if (request.clearSiteStorage) {
+      val webStorage = WebStorage.getInstance()
+      if (isDeleteBrowsingDataSupported()) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        val mainExecutor = Executor { runnable ->
+          if (Looper.myLooper() == Looper.getMainLooper()) {
+            runnable.run()
+          } else {
+            mainHandler.post(runnable)
+          }
+        }
+        try {
+          WebStorageCompat.deleteBrowsingData(webStorage, mainExecutor) {}
+        } catch (_: Throwable) {
+        }
+      }
+      webStorage.deleteAllData()
+      @Suppress("DEPRECATION")
+      WebViewDatabase.getInstance(context).clearFormData()
+    }
+  }
+
+  override suspend fun clearSiteStorageFilesOnly(context: Context) {
+    if (isDeleteBrowsingDataSupported()) {
+      // Live Chromium providers clear site storage safely through WebStorageCompat.deleteBrowsingData
+      // on the main thread; deleting open LevelDB/ServiceWorker directories on disk can crash WebView.
+      return
+    }
+    withContext(ioDispatcher) {
+      clearWebViewSiteStorageDirectories(context)
+    }
+  }
 
   override suspend fun clearCookiesAndSiteAuth(context: Context) {
     withContext(mainDispatcher) {
@@ -63,9 +124,10 @@ class AndroidDataClearingBackend(
 
   @SuppressLint("RequiresFeature")
   override suspend fun clearSiteStorage(context: Context) {
+    val deleteBrowsingDataSupported = isDeleteBrowsingDataSupported()
     withContext(mainDispatcher) {
       val webStorage = WebStorage.getInstance()
-      if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
+      if (deleteBrowsingDataSupported) {
         val mainHandler = Handler(Looper.getMainLooper())
         val mainExecutor = Executor { runnable ->
           if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -88,8 +150,10 @@ class AndroidDataClearingBackend(
       @Suppress("DEPRECATION")
       WebViewDatabase.getInstance(context).clearFormData()
     }
-    withContext(ioDispatcher) {
-      clearWebViewSiteStorageDirectories(context)
+    if (!deleteBrowsingDataSupported) {
+      withContext(ioDispatcher) {
+        clearWebViewSiteStorageDirectories(context)
+      }
     }
   }
 

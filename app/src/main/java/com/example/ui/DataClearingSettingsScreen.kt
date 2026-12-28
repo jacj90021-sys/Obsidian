@@ -1,15 +1,20 @@
 package com.example.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,18 +24,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AutoDelete
-import androidx.compose.material.icons.outlined.Cached
-import androidx.compose.material.icons.outlined.Cookie
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.FolderDelete
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Tab
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.AutoDelete
+import androidx.compose.material.icons.rounded.Cached
+import androidx.compose.material.icons.rounded.Cookie
+import androidx.compose.material.icons.rounded.FolderDelete
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Tab
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
+import com.example.ui.components.ObsidianIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,6 +42,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -59,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -66,11 +70,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.DataClearCategory
 import com.example.data.DataClearOverallStatus
+import com.example.data.DataClearScreenOffOption
 import com.example.data.DataClearTrigger
 import com.example.data.DataClearWhenOption
 import com.example.ui.components.BrowserTopHeader
 import com.example.ui.components.BurnConfirmDialog
-import com.example.ui.components.SettingsGroupDivider
+import com.example.ui.components.SettingsCard
+import com.example.ui.components.SettingsCardDivider
+import com.example.ui.components.SettingsIconBadge
 import com.example.ui.components.SettingsSectionHeader
 import com.example.ui.theme.BrowserColors
 import com.example.ui.theme.BrowserDimensions
@@ -101,13 +108,18 @@ fun DataClearingSettingsScreen(
 
   val autoSubtitle =
     if (settings.autoClearEnabled) {
-      autoClearWhenLabel(settings.autoClearWhen)
+      autoClearSummaryLabel(settings.autoClearWhen, settings.autoClearScreenOff)
     } else {
       stringResource(R.string.data_clearing_auto_off)
     }
 
+  val layoutDirection = LocalLayoutDirection.current
+  val navBarPadding = WindowInsets.navigationBars.asPaddingValues()
+
   Scaffold(
-    containerColor = BrowserColors.BackgroundPrimary,
+    modifier = Modifier.fillMaxSize(),
+    containerColor = MaterialTheme.colorScheme.background,
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
     topBar = {
       BrowserTopHeader(
         title = stringResource(R.string.data_clearing_title),
@@ -116,16 +128,24 @@ fun DataClearingSettingsScreen(
     },
   ) { innerPadding ->
     Box(
-      modifier = Modifier.fillMaxSize().padding(innerPadding),
+      modifier =
+        Modifier.fillMaxSize()
+          .background(MaterialTheme.colorScheme.background)
+          .padding(top = innerPadding.calculateTopPadding()),
       contentAlignment = Alignment.TopCenter,
     ) {
       LazyColumn(
         modifier =
           Modifier.widthIn(max = 640.dp)
             .fillMaxSize()
-            .navigationBarsPadding()
             .testTag("data_clearing_settings_list"),
-        contentPadding = PaddingValues(bottom = BrowserDimensions.Space24),
+        contentPadding =
+          PaddingValues(
+            start = navBarPadding.calculateStartPadding(layoutDirection),
+            end = navBarPadding.calculateEndPadding(layoutDirection),
+            top = BrowserDimensions.Space4,
+            bottom = BrowserDimensions.Space24 + navBarPadding.calculateBottomPadding(),
+          ),
       ) {
         item(key = "intro") {
           Text(
@@ -135,8 +155,8 @@ fun DataClearingSettingsScreen(
             modifier =
               Modifier.fillMaxWidth()
                 .padding(
-                  horizontal = BrowserDimensions.ScreenHorizontalPadding,
-                  vertical = BrowserDimensions.Space12,
+                  horizontal = BrowserDimensions.Space16,
+                  vertical = BrowserDimensions.Space8,
                 ),
           )
         }
@@ -144,14 +164,11 @@ fun DataClearingSettingsScreen(
         if (dataClearing.isClearing) {
           item(key = "progress") {
             Surface(
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(BrowserDimensions.CardRadius),
               color = BrowserColors.SurfacePrimary,
               modifier =
                 Modifier.fillMaxWidth()
-                  .padding(
-                    horizontal = BrowserDimensions.ScreenHorizontalPadding,
-                    vertical = BrowserDimensions.Space8,
-                  )
+                  .padding(vertical = BrowserDimensions.Space8)
                   .testTag("data_clearing_progress_banner"),
             ) {
               Column(
@@ -174,131 +191,118 @@ fun DataClearingSettingsScreen(
         }
 
         item(key = "section_actions") {
-          SettingsGroupDivider()
           SettingsSectionHeader(title = stringResource(R.string.data_clearing_title))
         }
 
-        item(key = "auto_row") {
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .clickable(enabled = !dataClearing.isClearing) {
-                  onNavigateToAutomaticDataClearing()
-                }
-                .padding(
-                  horizontal = BrowserDimensions.ScreenHorizontalPadding,
-                  vertical = BrowserDimensions.Space12,
-                )
-                .testTag("automatic_data_clearing_row"),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(
-              imageVector = Icons.Outlined.AutoDelete,
-              contentDescription = null,
-              tint =
-                if (settings.autoClearEnabled) BrowserColors.AccentPrimary
-                else BrowserColors.IconSecondary,
-              modifier = Modifier.size(22.dp),
-            )
-            Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = stringResource(R.string.auto_clear_section),
-                style = BrowserTypography.Body,
-                color = BrowserColors.TextPrimary,
+        item(key = "actions_card") {
+          SettingsCard {
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .clickable(enabled = !dataClearing.isClearing) {
+                    onNavigateToAutomaticDataClearing()
+                  }
+                  .padding(
+                    horizontal = BrowserDimensions.Space16,
+                    vertical = 10.dp,
+                  )
+                  .testTag("automatic_data_clearing_row"),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              SettingsIconBadge(
+                icon = Icons.Rounded.AutoDelete,
+                iconTint = BrowserColors.IconSecondary,
               )
-              Text(
-                text = autoSubtitle,
-                style = BrowserTypography.Secondary,
-                color =
-                  if (settings.autoClearEnabled) BrowserColors.AccentPrimary
-                  else BrowserColors.TextSecondary,
-                modifier = Modifier.testTag("automatic_data_clearing_status"),
+              Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = stringResource(R.string.auto_clear_section),
+                  style = BrowserTypography.Body,
+                  color = BrowserColors.TextPrimary,
+                )
+                Text(
+                  text = autoSubtitle,
+                  style = BrowserTypography.Secondary,
+                  color = BrowserColors.TextSecondary,
+                  modifier = Modifier.testTag("automatic_data_clearing_status"),
+                )
+              }
+              Icon(
+                imageVector = ObsidianIcons.ChevronRight,
+                contentDescription = stringResource(R.string.auto_clear_section),
+                tint = BrowserColors.TextMuted,
+                modifier = Modifier.size(20.dp),
               )
             }
-            Icon(
-              imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-              contentDescription = stringResource(R.string.auto_clear_section),
-              tint = BrowserColors.TextMuted,
-              modifier = Modifier.size(20.dp),
-            )
-          }
-        }
-
-        item(key = "burn_row") {
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .clickable(enabled = !dataClearing.isClearing) { showBurnDialog = true }
-                .padding(
-                  horizontal = BrowserDimensions.ScreenHorizontalPadding,
-                  vertical = BrowserDimensions.Space12,
-                )
-                .testTag("data_clearing_burn_fire_button"),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(
-              imageVector = Icons.Outlined.LocalFireDepartment,
-              contentDescription = null,
-              tint = BrowserColors.FlameAccent,
-              modifier = Modifier.size(22.dp),
-            )
-            Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = stringResource(R.string.data_clearing_burn_fire),
-                style = BrowserTypography.Body,
-                color = BrowserColors.FlameAccent,
+            SettingsCardDivider()
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .clickable(enabled = !dataClearing.isClearing) { showBurnDialog = true }
+                  .padding(
+                    horizontal = BrowserDimensions.Space16,
+                    vertical = 12.dp,
+                  )
+                  .testTag("data_clearing_burn_fire_button"),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              SettingsIconBadge(
+                icon = ObsidianIcons.Flame,
+                iconTint = BrowserColors.FlameAccent,
               )
-              Text(
-                text = stringResource(R.string.data_clearing_burn_fire_desc),
-                style = BrowserTypography.Secondary,
-                color = BrowserColors.TextSecondary,
+              Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = stringResource(R.string.data_clearing_burn_fire),
+                  style = BrowserTypography.Body,
+                  color = BrowserColors.FlameAccent,
+                )
+                Text(
+                  text = stringResource(R.string.data_clearing_burn_fire_desc),
+                  style = BrowserTypography.Secondary,
+                  color = BrowserColors.TextSecondary,
+                )
+              }
+            }
+            SettingsCardDivider()
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .clickable(enabled = !dataClearing.isClearing) { showSpecificSheet = true }
+                  .padding(
+                    horizontal = BrowserDimensions.Space16,
+                    vertical = 12.dp,
+                  )
+                  .testTag("data_clearing_specific_row"),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              SettingsIconBadge(
+                icon = Icons.Rounded.Tune,
+                iconTint = BrowserColors.IconSecondary,
+              )
+              Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = stringResource(R.string.data_clearing_specific_title),
+                  style = BrowserTypography.Body,
+                  color = BrowserColors.TextPrimary,
+                )
+                Text(
+                  text = stringResource(R.string.data_clearing_specific_desc),
+                  style = BrowserTypography.Secondary,
+                  color = BrowserColors.TextSecondary,
+                )
+              }
+              Icon(
+                imageVector = ObsidianIcons.ChevronRight,
+                contentDescription = stringResource(R.string.data_clearing_specific_title),
+                tint = BrowserColors.TextMuted,
+                modifier = Modifier.size(20.dp),
               )
             }
-          }
-        }
-
-        item(key = "specific_row") {
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .clickable(enabled = !dataClearing.isClearing) { showSpecificSheet = true }
-                .padding(
-                  horizontal = BrowserDimensions.ScreenHorizontalPadding,
-                  vertical = BrowserDimensions.Space12,
-                )
-                .testTag("data_clearing_specific_row"),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(
-              imageVector = Icons.Outlined.Tune,
-              contentDescription = null,
-              tint = BrowserColors.IconSecondary,
-              modifier = Modifier.size(22.dp),
-            )
-            Spacer(modifier = Modifier.width(BrowserDimensions.Space16))
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = stringResource(R.string.data_clearing_specific_title),
-                style = BrowserTypography.Body,
-                color = BrowserColors.TextPrimary,
-              )
-              Text(
-                text = stringResource(R.string.data_clearing_specific_desc),
-                style = BrowserTypography.Secondary,
-                color = BrowserColors.TextSecondary,
-              )
-            }
-            Icon(
-              imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-              contentDescription = stringResource(R.string.data_clearing_specific_title),
-              tint = BrowserColors.TextMuted,
-              modifier = Modifier.size(20.dp),
-            )
           }
         }
 
@@ -311,14 +315,11 @@ fun DataClearingSettingsScreen(
                 DataClearOverallStatus.FAILED -> BrowserColors.DangerRed
               }
             Surface(
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(BrowserDimensions.CardRadius),
               color = bannerColor.copy(alpha = 0.08f),
               modifier =
                 Modifier.fillMaxWidth()
-                  .padding(
-                    horizontal = BrowserDimensions.ScreenHorizontalPadding,
-                    vertical = BrowserDimensions.Space8,
-                  )
+                  .padding(vertical = BrowserDimensions.Space12)
                   .testTag("data_clearing_last_result_banner"),
             ) {
               Text(
@@ -332,7 +333,6 @@ fun DataClearingSettingsScreen(
         }
 
         item(key = "preserved_note") {
-          SettingsGroupDivider()
           Text(
             text = stringResource(R.string.data_clearing_preserved_note),
             style = BrowserTypography.Secondary,
@@ -340,7 +340,7 @@ fun DataClearingSettingsScreen(
             modifier =
               Modifier.fillMaxWidth()
                 .padding(
-                  horizontal = BrowserDimensions.ScreenHorizontalPadding,
+                  horizontal = BrowserDimensions.Space16,
                   vertical = BrowserDimensions.Space12,
                 ),
           )
@@ -449,7 +449,7 @@ fun DataClearingSettingsScreen(
                   tint =
                     if (category == DataClearCategory.DOWNLOADED_FILES) BrowserColors.DangerRed
                     else BrowserColors.IconSecondary,
-                  modifier = Modifier.size(20.dp),
+                  modifier = Modifier.size(BrowserDimensions.StandardIconSize),
                 )
               }
               Spacer(modifier = Modifier.width(BrowserDimensions.Space12))
@@ -545,7 +545,7 @@ fun DataClearingSettingsScreen(
       shape = RoundedCornerShape(BrowserDimensions.DialogRadius),
       icon = {
         Icon(
-          imageVector = Icons.Outlined.FolderDelete,
+          imageVector = Icons.Rounded.FolderDelete,
           contentDescription = null,
           tint = BrowserColors.DangerRed,
           modifier = Modifier.size(30.dp),
@@ -635,14 +635,14 @@ private fun categoryDescription(category: DataClearCategory): String =
 
 private fun categoryIcon(category: DataClearCategory): ImageVector =
   when (category) {
-    DataClearCategory.OPEN_TABS -> Icons.Outlined.Tab
-    DataClearCategory.COOKIES_AND_SITE_AUTH -> Icons.Outlined.Cookie
-    DataClearCategory.SITE_STORAGE -> Icons.Outlined.Storage
-    DataClearCategory.CACHE -> Icons.Outlined.Cached
-    DataClearCategory.BROWSING_HISTORY -> Icons.Outlined.History
-    DataClearCategory.PRIVATE_SESSION -> Icons.Outlined.VisibilityOff
-    DataClearCategory.DOWNLOAD_RECORDS -> Icons.Outlined.DeleteOutline
-    DataClearCategory.DOWNLOADED_FILES -> Icons.Outlined.FolderDelete
+    DataClearCategory.OPEN_TABS -> Icons.Rounded.Tab
+    DataClearCategory.COOKIES_AND_SITE_AUTH -> Icons.Rounded.Cookie
+    DataClearCategory.SITE_STORAGE -> Icons.Rounded.Storage
+    DataClearCategory.CACHE -> Icons.Rounded.Cached
+    DataClearCategory.BROWSING_HISTORY -> ObsidianIcons.History
+    DataClearCategory.PRIVATE_SESSION -> Icons.Rounded.VisibilityOff
+    DataClearCategory.DOWNLOAD_RECORDS -> ObsidianIcons.Delete
+    DataClearCategory.DOWNLOADED_FILES -> Icons.Rounded.FolderDelete
   }
 
 @Composable
@@ -654,3 +654,31 @@ fun autoClearWhenLabel(option: DataClearWhenOption): String =
     DataClearWhenOption.APP_EXIT_OR_30_MINS -> stringResource(R.string.auto_clear_when_30_mins)
     DataClearWhenOption.APP_EXIT_OR_60_MINS -> stringResource(R.string.auto_clear_when_60_mins)
   }
+
+@Composable
+fun autoClearScreenOffLabel(option: DataClearScreenOffOption): String =
+  when (option) {
+    DataClearScreenOffOption.OFF -> stringResource(R.string.auto_clear_screen_off_never)
+    DataClearScreenOffOption.SCREEN_OFF -> stringResource(R.string.auto_clear_screen_off_immediate)
+    DataClearScreenOffOption.SCREEN_OFF_5_MINS -> stringResource(R.string.auto_clear_screen_off_5_mins)
+    DataClearScreenOffOption.SCREEN_OFF_10_MINS -> stringResource(R.string.auto_clear_screen_off_10_mins)
+    DataClearScreenOffOption.SCREEN_OFF_30_MINS -> stringResource(R.string.auto_clear_screen_off_30_mins)
+    DataClearScreenOffOption.SCREEN_OFF_1_HOUR -> stringResource(R.string.auto_clear_screen_off_1_hour)
+    DataClearScreenOffOption.SCREEN_OFF_3_HOURS -> stringResource(R.string.auto_clear_screen_off_3_hours)
+    DataClearScreenOffOption.SCREEN_OFF_6_HOURS -> stringResource(R.string.auto_clear_screen_off_6_hours)
+    DataClearScreenOffOption.SCREEN_OFF_12_HOURS -> stringResource(R.string.auto_clear_screen_off_12_hours)
+    DataClearScreenOffOption.SCREEN_OFF_1_DAY -> stringResource(R.string.auto_clear_screen_off_1_day)
+  }
+
+@Composable
+fun autoClearSummaryLabel(
+  whenOption: DataClearWhenOption,
+  screenOffOption: DataClearScreenOffOption,
+): String {
+  val whenLabel = autoClearWhenLabel(whenOption)
+  return if (screenOffOption == DataClearScreenOffOption.OFF) {
+    whenLabel
+  } else {
+    "$whenLabel · ${autoClearScreenOffLabel(screenOffOption)}"
+  }
+}

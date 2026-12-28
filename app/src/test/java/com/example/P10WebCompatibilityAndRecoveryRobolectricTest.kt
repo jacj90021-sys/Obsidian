@@ -222,4 +222,47 @@ class P10WebCompatibilityAndRecoveryRobolectricTest {
         result is ListenableWorker.Result.Success || result is ListenableWorker.Result.Retry
       )
     }
+
+  @Test
+  fun `renderer kill (didCrash=false) cleans dead WebView safely and foreground transition handles priority`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val controller = WebViewController()
+    var crashNotifiedTab: String? = null
+    var crashDidCrash: Boolean? = null
+    val callbacks =
+      object : WebViewCallbacks {
+        override fun onPageStarted(tabId: String, url: String) {}
+        override fun onPageFinished(tabId: String, url: String, title: String, canGoBack: Boolean, canGoForward: Boolean) {}
+        override fun onProgressChanged(tabId: String, progress: Int) {}
+        override fun onTitleChanged(tabId: String, title: String) {}
+        override fun onNavigationStateChanged(tabId: String, canGoBack: Boolean, canGoForward: Boolean) {}
+        override fun onPageError(tabId: String, errorDescription: String) {}
+        override fun onRendererProcessGone(tabId: String, didCrash: Boolean) {
+          crashNotifiedTab = tabId
+          crashDidCrash = didCrash
+        }
+        override fun onDownloadRequested(systemDownloadId: Long, fileName: String, url: String, mimeType: String, contentLength: Long) {}
+        override fun onShowFileChooser(callback: android.webkit.ValueCallback<Array<android.net.Uri>>, acceptTypes: Array<String>?, allowMultiple: Boolean): Boolean = false
+        override fun onFindMatchesUpdated(activeIndex: Int, totalMatches: Int) {}
+      }
+
+    try {
+      val webView = controller.getOrCreateWebView(context, "tab-killed", BrowserSettings(), false, callbacks)
+      controller.onAppForegroundChanged(false)
+      controller.onAppForegroundChanged(true)
+
+      val detail =
+        object : RenderProcessGoneDetail() {
+          override fun didCrash(): Boolean = false
+          override fun rendererPriorityAtExit(): Int = 0
+        }
+      val handled = Shadows.shadowOf(webView).webViewClient.onRenderProcessGone(webView, detail)
+      assertTrue(handled)
+      assertFalse(controller.hasWebView("tab-killed"))
+      assertEquals("tab-killed", crashNotifiedTab)
+      assertEquals(false, crashDidCrash)
+    } finally {
+      controller.destroyAll()
+    }
+  }
 }

@@ -881,8 +881,12 @@ class P23PrivateBrowsingIsolationTest {
       composeRule.waitForIdle()
       assertEquals(0, composeRule.onAllNodesWithText("Speed Dial").fetchSemanticsNodes().size)
       assertEquals(0, composeRule.onAllNodesWithText("New Tab").fetchSemanticsNodes().size)
+      composeRule.onNodeWithTag("incognito_home_page").assertDoesNotExist()
       composeRule.onNodeWithTag("private_home_info_card").assertDoesNotExist()
       composeRule.onNodeWithTag("private_mode_indicator").assertDoesNotExist()
+      composeRule.onNodeWithTag("nav_strip_bookmarks").assertIsDisplayed()
+      composeRule.onNodeWithTag("nav_strip_history").assertIsDisplayed()
+      composeRule.onNodeWithTag("shortcut_grid").assertIsDisplayed()
 
       // Switch to TabsScreen, tap enabled New Private Tab FAB
       showTabsState.value = true
@@ -892,10 +896,20 @@ class P23PrivateBrowsingIsolationTest {
 
       waitForUiCondition { vm.uiState.value.activeTab.isPrivate && !showTabsState.value }
       composeRule.onNodeWithTag("private_mode_indicator").assertIsDisplayed()
+      composeRule.onNodeWithTag("incognito_home_page").assertIsDisplayed()
       composeRule.onNodeWithTag("private_home_info_card").assertIsDisplayed()
+      composeRule.onNodeWithText(
+        context.getString(R.string.private_session_title),
+      ).assertIsDisplayed()
       composeRule.onNodeWithText(
         context.getString(R.string.private_session_network_disclaimer),
       ).assertIsDisplayed()
+      // Incognito NTP must NOT show public-mode nav strip or public Speed Dial shortcuts
+      composeRule.onNodeWithTag("nav_strip_bookmarks").assertDoesNotExist()
+      composeRule.onNodeWithTag("nav_strip_history").assertDoesNotExist()
+      composeRule.onNodeWithTag("nav_strip_add_button").assertDoesNotExist()
+      composeRule.onNodeWithTag("shortcut_grid").assertDoesNotExist()
+      composeRule.onNodeWithTag("shortcut_tile_add").assertDoesNotExist()
 
       // Switch back to TabsScreen and verify Private badge on card
       val privateId = vm.uiState.value.activeTab.id

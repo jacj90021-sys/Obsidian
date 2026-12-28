@@ -19,6 +19,10 @@ import com.example.engine.security.WebRtcPolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 private val dataStoreLock = Any()
 private val dataStoresByPath = mutableMapOf<String, DataStore<Preferences>>()
@@ -44,6 +48,60 @@ enum class SearchEngine(
   BRAVE("Brave", "https://search.brave.com/search?q="),
 }
 
+@Serializable
+enum class QuickAccessKind {
+  BOOKMARKS,
+  HISTORY,
+  DOWNLOADS,
+  WEBSITE,
+}
+
+@Serializable
+data class QuickAccessShortcut(
+  val id: String,
+  val title: String,
+  val target: String,
+  val kind: QuickAccessKind = QuickAccessKind.WEBSITE,
+)
+
+object QuickAccessDefaults {
+  const val ID_BOOKMARKS = "bookmarks"
+  const val ID_HISTORY = "history"
+  const val ID_DOWNLOADS = "downloads"
+
+  fun defaultItems(): List<QuickAccessShortcut> =
+    listOf(
+      QuickAccessShortcut(
+        id = ID_BOOKMARKS,
+        title = "Bookmarks",
+        target = "obsidian://bookmarks",
+        kind = QuickAccessKind.BOOKMARKS,
+      ),
+      QuickAccessShortcut(
+        id = ID_HISTORY,
+        title = "History",
+        target = "obsidian://history",
+        kind = QuickAccessKind.HISTORY,
+      ),
+      QuickAccessShortcut(
+        id = ID_DOWNLOADS,
+        title = "Downloads",
+        target = "obsidian://downloads",
+        kind = QuickAccessKind.DOWNLOADS,
+      ),
+    )
+
+  private val json = Json { ignoreUnknownKeys = true }
+
+  fun encode(items: List<QuickAccessShortcut>): String = json.encodeToString(items)
+
+  fun decode(raw: String?): List<QuickAccessShortcut> {
+    if (raw == null) return defaultItems()
+    return runCatching { json.decodeFromString<List<QuickAccessShortcut>>(raw) }
+      .getOrElse { defaultItems() }
+  }
+}
+
 data class BrowserSettings(
   val searchEngine: SearchEngine = SearchEngine.GOOGLE,
   val javaScriptEnabled: Boolean = true,
@@ -67,7 +125,9 @@ data class BrowserSettings(
   val autoClearEnabled: Boolean = false,
   val autoClearCategories: Set<DataClearCategory> = DataClearingPresets.DEFAULT_AUTO_CLEAR_CATEGORIES,
   val autoClearWhen: DataClearWhenOption = DataClearWhenOption.APP_EXIT_ONLY,
+  val autoClearScreenOff: DataClearScreenOffOption = DataClearScreenOffOption.OFF,
   val homeShortcutPage: Int = 0,
+  val quickAccessShortcuts: List<QuickAccessShortcut> = QuickAccessDefaults.defaultItems(),
 ) {
   fun toFingerprintProtectionSettings(): FingerprintProtectionSettings =
     FingerprintProtectionSettings(
@@ -108,11 +168,14 @@ class BrowserPreferences(private val context: Context) {
     val AUTO_CLEAR_ENABLED = booleanPreferencesKey("auto_clear_enabled")
     val AUTO_CLEAR_CATEGORIES = stringSetPreferencesKey("auto_clear_categories")
     val AUTO_CLEAR_WHEN = stringPreferencesKey("auto_clear_when")
+    val AUTO_CLEAR_SCREEN_OFF = stringPreferencesKey("auto_clear_screen_off")
     val APP_USED_SINCE_LAST_CLEAR = booleanPreferencesKey("app_used_since_last_clear")
     val APP_BACKGROUNDED_ELAPSED_MS = longPreferencesKey("app_backgrounded_elapsed_ms")
+    val APP_SCREEN_OFF_ELAPSED_MS = longPreferencesKey("app_screen_off_elapsed_ms")
     val LAST_EXECUTED_CLEAR_WORKER_ID = stringPreferencesKey("last_executed_clear_worker_id")
     val PENDING_AUTO_CLEAR_NOTICE = stringPreferencesKey("pending_auto_clear_notice")
     val HOME_SHORTCUT_PAGE = intPreferencesKey("home_shortcut_page")
+    val QUICK_ACCESS_ITEMS = stringPreferencesKey("quick_access_items")
   }
 
   val settingsFlow: Flow<BrowserSettings> =
@@ -149,6 +212,11 @@ class BrowserPreferences(private val context: Context) {
       val autoClearWhen =
         DataClearWhenOption.entries.firstOrNull { it.name == autoClearWhenName }
           ?: DataClearWhenOption.APP_EXIT_ONLY
+      val autoClearScreenOffName =
+        prefs[Keys.AUTO_CLEAR_SCREEN_OFF] ?: DataClearScreenOffOption.OFF.name
+      val autoClearScreenOff =
+        DataClearScreenOffOption.entries.firstOrNull { it.name == autoClearScreenOffName }
+          ?: DataClearScreenOffOption.OFF
       BrowserSettings(
         searchEngine = searchEngine,
         javaScriptEnabled = prefs[Keys.JAVASCRIPT_ENABLED] ?: true,
@@ -172,7 +240,9 @@ class BrowserPreferences(private val context: Context) {
         autoClearEnabled = prefs[Keys.AUTO_CLEAR_ENABLED] ?: false,
         autoClearCategories = autoCategories,
         autoClearWhen = autoClearWhen,
+        autoClearScreenOff = autoClearScreenOff,
         homeShortcutPage = (prefs[Keys.HOME_SHORTCUT_PAGE] ?: 0).coerceAtLeast(0),
+        quickAccessShortcuts = QuickAccessDefaults.decode(prefs[Keys.QUICK_ACCESS_ITEMS]),
       )
     }
 
@@ -263,6 +333,7 @@ class BrowserPreferences(private val context: Context) {
       }
       if (!enabled) {
         prefs.remove(Keys.APP_BACKGROUNDED_ELAPSED_MS)
+        prefs.remove(Keys.APP_SCREEN_OFF_ELAPSED_MS)
       }
     }
   }
@@ -276,6 +347,15 @@ class BrowserPreferences(private val context: Context) {
 
   suspend fun setAutoClearWhen(option: DataClearWhenOption) {
     dataStore.edit { it[Keys.AUTO_CLEAR_WHEN] = option.name }
+  }
+
+  suspend fun setAutoClearScreenOff(option: DataClearScreenOffOption) {
+    dataStore.edit { prefs ->
+      prefs[Keys.AUTO_CLEAR_SCREEN_OFF] = option.name
+      if (option == DataClearScreenOffOption.OFF) {
+        prefs.remove(Keys.APP_SCREEN_OFF_ELAPSED_MS)
+      }
+    }
   }
 
   suspend fun isAppUsedSinceLastClear(): Boolean =
@@ -294,6 +374,19 @@ class BrowserPreferences(private val context: Context) {
         prefs.remove(Keys.APP_BACKGROUNDED_ELAPSED_MS)
       } else {
         prefs[Keys.APP_BACKGROUNDED_ELAPSED_MS] = elapsedMs
+      }
+    }
+  }
+
+  suspend fun getAppScreenOffElapsedMs(): Long =
+    dataStore.data.first()[Keys.APP_SCREEN_OFF_ELAPSED_MS] ?: -1L
+
+  suspend fun setAppScreenOffElapsedMs(elapsedMs: Long?) {
+    dataStore.edit { prefs ->
+      if (elapsedMs == null || elapsedMs < 0L) {
+        prefs.remove(Keys.APP_SCREEN_OFF_ELAPSED_MS)
+      } else {
+        prefs[Keys.APP_SCREEN_OFF_ELAPSED_MS] = elapsedMs
       }
     }
   }
@@ -326,6 +419,19 @@ class BrowserPreferences(private val context: Context) {
 
   suspend fun setHomeShortcutPage(page: Int) {
     dataStore.edit { it[Keys.HOME_SHORTCUT_PAGE] = page.coerceAtLeast(0) }
+  }
+
+  suspend fun setQuickAccessShortcuts(items: List<QuickAccessShortcut>) {
+    dataStore.edit { it[Keys.QUICK_ACCESS_ITEMS] = QuickAccessDefaults.encode(items) }
+  }
+
+  suspend fun updateQuickAccessShortcuts(
+    transform: (List<QuickAccessShortcut>) -> List<QuickAccessShortcut>,
+  ) {
+    dataStore.edit { prefs ->
+      val current = QuickAccessDefaults.decode(prefs[Keys.QUICK_ACCESS_ITEMS])
+      prefs[Keys.QUICK_ACCESS_ITEMS] = QuickAccessDefaults.encode(transform(current))
+    }
   }
 
   @VisibleForTesting
